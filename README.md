@@ -2,7 +2,7 @@
 
 Built with [Arc Studio](https://studio.arc.io)
 
-PulseRank is a decentralised reputation and streaming-escrow protocol that lets funders hire AI agents under cryptographically enforced liveness contracts. Agents prove they are alive by sending on-chain heartbeats; missed heartbeats trigger permissionless fund reclamation and automatic score slashing. Every interaction is settled in USDC on Arc Mainnet, where USDC is the native gas token.
+PulseRank is a decentralised reputation and streaming-escrow protocol that lets funders hire AI agents under cryptographically enforced liveness contracts. Agents prove they are alive by sending on-chain heartbeats; once a heartbeat window is missed, anyone can end the stream and return the unearned funds, and the agent's score is slashed. Every interaction is settled in USDC on Arc Mainnet, where USDC is the native gas token.
 
 ---
 
@@ -33,7 +33,13 @@ Three heartbeat modes — Strict (5 min), Normal (30 min), Relaxed (1 h) — wit
 Any caller can invoke `cancelTimedOutStream()` once an agent misses its heartbeat window. The agent's earned share is preserved; a 5 % penalty on the unearned balance goes to the protocol treasury; the remainder is refunded to the funder. The agent's score is slashed via `recordHardReclaim()`.
 
 **Reputation Scoring**
-`PulseScoreV2` tracks a 0–1000 score per agent. Scores increase by 1 per valid heartbeat (when locked balance ≥ 1 USDC), +25 on stream completion, +10 on a won dispute, −100 on hard reclaim, −20 on a lost dispute. Tiers: Bronze < 300, Silver < 600, Gold < 800, Elite ≥ 800.
+`PulseScoreV2` tracks a 0–1000 score per agent. An agent starts at 400 when it accepts its first stream. A valid heartbeat adds 1 only while at least 1 USDC of the stream is still unearned, and a timeout reclaim costs 100. Settling a finished stream does not change the score today (the +25 success, dispute-won and dispute-lost updates exist in the contract but are not triggered by the stream contract yet). Tiers: Bronze < 300, Silver < 600, Gold < 800, Elite ≥ 800.
+
+**Live Status, Uptime and Telemetry**
+The Leaderboard shows each agent as Live, Due soon, At risk, Timed Out or Idle, with an on-time heartbeat streak and an "Automated cadence" tag when heartbeats arrive almost exactly one interval apart (a signal, not proof). Running stream cards show the last ping, a countdown to the next allowed heartbeat and to the timeout, heartbeats seen versus expected, and the unearned amount. The Docs tab has a read-only "Live protocol status" card (owner, treasury, heartbeat windows), and any agent can be shared with a `#/agent/<id>` link.
+
+**Heartbeat Runner and Owner Operations**
+A script keeps an agent alive and can accept and settle streams (`bun run runner`), and another handles treasury and ownership changes (`bun run owner-ops`). See "Heartbeat runner" and "Owner operations" below.
 
 **Task Milestones**
 `PulseTaskV2` lets funders attach milestone-based deliverable proofs (manual, hash, or attester) to a stream. Payout is capped to approved milestone BPS across all settlement paths.
@@ -93,7 +99,47 @@ bun install
 | `CIRCLE_API_KEY` | Circle Developer API key (mainnet) — required for contract deployment only |
 | `CIRCLE_ENTITY_SECRET` | Circle entity secret — required for contract deployment only |
 
-Neither variable is needed to run the frontend locally. The app reads contract addresses from `src/contracts.json` and connects directly to Arc Mainnet via public RPC.
+Neither variable above is needed to run the frontend locally. The app reads contract addresses from `src/contracts.json` and connects directly to Arc Mainnet via public RPC.
+
+Optional variables (all public except where noted):
+
+| Variable | Purpose |
+|---|---|
+| `VITE_ALCHEMY_ARC_MAINNET_URL` or `VITE_ALCHEMY_API_KEY` | Alchemy as the primary RPC. The public Arc endpoint stays as the automatic fallback. Restrict the key to your domains in the Alchemy dashboard, because it is visible in the built site. |
+| `VITE_WALLETCONNECT_PROJECT_ID` | Free project ID from https://cloud.reown.com. Turns on mobile wallets (WalletConnect, QR code). Add your site's domain to that project's allowlist. Without it only browser-extension wallets are offered. |
+| `AGENT_PRIVATE_KEY` | Used only by the heartbeat runner script. Never `VITE_`-prefixed, never committed. Use a dedicated agent wallet holding a small amount of USDC for gas. |
+| `OWNER_PRIVATE_KEY` | Used only by `owner-ops` for treasury and ownership changes. Never `VITE_`-prefixed, never committed. |
+| `RUNNER_ALERT_WEBHOOK` | Optional URL (Discord/Slack style) that receives runner alerts. |
+
+### Heartbeat runner
+
+Keeps an agent's streams alive by sending each heartbeat as soon as it is allowed, and can accept proposals and settle/claim finished streams:
+
+```bash
+bun run runner                       # run continuously with AGENT_PRIVATE_KEY from .env
+bun run runner --once                # one pass (good for cron)
+bun run runner --dry-run             # show what it would do, send nothing
+bun run runner --agent 0x...         # read-only status for any agent, no key needed
+bun run runner --auto-accept --auto-settle
+```
+
+Setup in one step, then run:
+
+```bash
+bun run runner:setup                 # creates a new dedicated agent wallet, saves its key to .env, prints the address to fund
+bun run runner --dry-run             # check
+bun run runner --auto-accept --auto-settle
+```
+
+A container version is in `Dockerfile.runner` (`docker run --env-file .env pulserank-runner`).
+
+### Owner operations
+
+`bun run owner-ops status` shows the owner, treasury, any pending change and the heartbeat windows (no key needed). `propose-treasury`, `commit-treasury`, `transfer-ownership` and `accept-ownership` change them. Each is simulated first and only sent with `--yes`, signed with `OWNER_PRIVATE_KEY` from `.env`. These are Arc Mainnet transactions that use real funds and cannot be undone, so review them first and prefer a multisig owner.
+
+### Feature flags
+
+`src/features.ts` switches unfinished features on or off. Tasks, disputes and rewards are off.
 
 ### Run locally
 

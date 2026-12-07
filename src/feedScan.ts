@@ -113,7 +113,27 @@ export function mergeEvents(a: FeedEvent[], b: FeedEvent[]): FeedEvent[] {
   return out.slice(0, MAX_EVENTS);
 }
 
+/**
+ * Bump FEED_SCHEMA_VERSION when the stored event or cursor format changes. A different stored version
+ * clears the old cache once so stale data can never be read with the new code. A cache from before this
+ * key existed is kept and stamped as the current version.
+ */
+const LS_SCHEMA_KEY = "pulserank_feed_schema";
+const FEED_SCHEMA_VERSION = "1";
+function ensureSchema() {
+  try {
+    const stored = localStorage.getItem(LS_SCHEMA_KEY);
+    if (stored === FEED_SCHEMA_VERSION) return;
+    if (stored !== null) {
+      localStorage.removeItem(LS_EVENTS_KEY);
+      localStorage.removeItem(LS_CURSOR_KEY);
+    }
+    localStorage.setItem(LS_SCHEMA_KEY, FEED_SCHEMA_VERSION);
+  } catch { /* storage unavailable */ }
+}
+
 export function loadCachedEvents(): FeedEvent[] {
+  ensureSchema();
   try {
     const raw = localStorage.getItem(LS_EVENTS_KEY);
     if (!raw) return [];
@@ -136,6 +156,7 @@ export function saveCachedEvents(evs: FeedEvent[]) {
 /** Last fully scanned block per contract address (lower-cased). */
 type Cursor = Record<string, string>;
 function loadCursor(): Cursor {
+  ensureSchema();
   try {
     const raw = localStorage.getItem(LS_CURSOR_KEY);
     return raw ? (JSON.parse(raw) as Cursor) : {};

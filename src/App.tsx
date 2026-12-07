@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import {
   useAccount,
   useReadContract,
@@ -15,15 +15,18 @@ import {
 } from "lucide-react";
 import contractsJson from "./contracts.json";
 import { StreamCard, type StreamData } from "./StreamCard";
-import { DocsPanel } from "./Docs";
+const DocsPanel = lazy(() => import("./Docs").then(m => ({ default: m.DocsPanel })));
 import { AiInspector } from "./AiInspector";
 import { ActivityFeed, type FeedEvent, type ActivityFeedHandle } from "./ActivityFeed";
-import { AiWidget } from "./AiWidget";
+const AiWidget = lazy(() => import("./AiWidget").then(m => ({ default: m.AiWidget })));
 import { ActivityChart } from "./ActivityChart";
 import { OnboardingTour, TourButton } from "./OnboardingTour";
 import { StreamAgainContext, durationToForm, type StreamPrefill } from "./StreamAgainContext";
 import { customAgentName } from "./agentLabels";
 import { useStreamRules, useOwnAgentProfile } from "./singleStream";
+import { useFundStream } from "./useFundStream";
+import { useAgentLive, type AgentLive } from "./useAgentLive";
+import { DEFAULT_MODE_TIMING, formatSecs, scoringHeartbeats } from "./core/heartbeat";
 
 // ── Chain / contract constants ─────────────────────────────────────────────────
 
@@ -35,8 +38,6 @@ const CONTRACTS = {
   task:     contractsJson.contracts.PulseTaskV2.address     as `0x${string}`,
   stream:   contractsJson.contracts.PulseStreamV2.address   as `0x${string}`,
 } as const;
-
-const USDC_ADDRESS = contractsJson.usdc as `0x${string}`;
 
 // ── ABIs ───────────────────────────────────────────────────────────────────────
 
@@ -93,52 +94,6 @@ const STREAM_READ_ABI = [
   { name: "nextStreamId", type: "function", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
 ] as const;
 
-const STREAM_WRITE_ABI = [
-  {
-    name: "proposeStream",
-    type: "function",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "agent",        type: "address" },
-      { name: "totalAmount",  type: "uint256" },
-      { name: "durationSecs", type: "uint256" },
-      { name: "mode",         type: "uint8"   },
-      { name: "taskId",       type: "uint256" },
-    ],
-    outputs: [{ name: "streamId", type: "uint256" }],
-  },
-] as const;
-
-const ERC20_APPROVE_ABI = [
-  {
-    name: "approve",
-    type: "function",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "spender", type: "address" },
-      { name: "amount",  type: "uint256" },
-    ],
-    outputs: [{ name: "", type: "bool" }],
-  },
-] as const;
-
-const STREAM_LIST_ABI = [
-  {
-    name: "agentStreams",
-    type: "function",
-    stateMutability: "view",
-    inputs: [{ name: "agent", type: "address" }, { name: "idx", type: "uint256" }],
-    outputs: [{ type: "uint256" }],
-  },
-  {
-    name: "funderStreams",
-    type: "function",
-    stateMutability: "view",
-    inputs: [{ name: "funder", type: "address" }, { name: "idx", type: "uint256" }],
-    outputs: [{ type: "uint256" }],
-  },
-] as const;
-
 const STREAM_GET_ABI = [
   {
     name: "getStream",
@@ -168,47 +123,6 @@ const STREAM_GET_ABI = [
       },
     ],
   },
-] as const;
-
-const IS_TIMED_OUT_ABI = [
-  {
-    name: "isTimedOut",
-    type: "function",
-    stateMutability: "view",
-    inputs:  [{ name: "streamId", type: "uint256" }],
-    outputs: [{ type: "bool" }],
-  },
-] as const;
-
-const STREAM_DETAIL_ABI = [
-  {
-    name: "getStream",
-    type: "function",
-    stateMutability: "view",
-    inputs:  [{ name: "streamId", type: "uint256" }],
-    outputs: [{
-      type: "tuple",
-      components: [
-        { name: "funder",             type: "address" },
-        { name: "agent",              type: "address" },
-        { name: "totalAmount",        type: "uint256" },
-        { name: "durationSecs",       type: "uint256" },
-        { name: "ratePerSecX18",      type: "uint256" },
-        { name: "startTime",          type: "uint256" },
-        { name: "lastHeartbeat",      type: "uint256" },
-        { name: "earnedAmount",       type: "uint256" },
-        { name: "pausedAt",           type: "uint256" },
-        { name: "pausedDuration",     type: "uint256" },
-        { name: "missedHeartbeats",   type: "uint256" },
-        { name: "lastMissCheckpoint", type: "uint256" },
-        { name: "taskId",             type: "uint256" },
-        { name: "mode",               type: "uint8"   },
-        { name: "status",             type: "uint8"   },
-      ],
-    }],
-  },
-  // Mode 1=Strict(300s/600s), 2=Normal(1800s/1800s), 3=Relaxed(3600s/7200s)
-  // Hard-coded defaults — owner can change via setModeConfig but these are the deploy defaults
 ] as const;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -269,88 +183,28 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 // ── Agent alive/dead status badge ─────────────────────────────────────────────
 
 // Mode heartbeat+grace defaults (seconds) — matches PulseStreamV2 constructor
-const MODE_BUFFER: Record<number, number> = { 1: 300 + 600, 2: 1800 + 1800, 3: 3600 + 7200 };
+/** Live state of an agent's running stream, derived from the contract (see useAgentLive). */
+const LIVE_STYLE: Record<string, { bg: string; fg: string; dot: string; text: string }> = {
+  idle:     { bg: "rgba(100,116,139,0.12)", fg: "#64748b", dot: "#94a3b8", text: "Idle" },
+  ok:       { bg: "rgba(34,197,94,0.12)",   fg: "#16a34a", dot: "#22c55e", text: "Live" },
+  warn:     { bg: "rgba(245,158,11,0.14)",  fg: "#b45309", dot: "#f59e0b", text: "Due soon" },
+  critical: { bg: "rgba(239,68,68,0.12)",   fg: "#ef4444", dot: "#ef4444", text: "At risk" },
+  timedout: { bg: "rgba(239,68,68,0.12)",   fg: "#ef4444", dot: "#ef4444", text: "Timed Out" },
+};
 
-/**
- * Dual-check alive/dead status:
- * 1. contract isTimedOut(streamId) — authoritative on-chain state
- * 2. local timestamp check: now - lastHeartbeat > heartbeatInterval + gracePeriod
- * Either condition flips the badge to red immediately.
- */
-function AgentStatusBadge({ agentOwner, agentId: _agentId }: { agentOwner: string; agentId: number }) {
-  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
-
-  // Tick every 10 seconds so the local timestamp check stays fresh
-  useEffect(() => {
-    const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 10_000);
-    return () => clearInterval(id);
-  }, []);
-
-  // 1. Fetch most recent stream id for this agent (index 0 = first ever, enough to check)
-  const { data: streamId0 } = useReadContract({
-    address: CONTRACTS.stream,
-    abi: STREAM_LIST_ABI,
-    functionName: "agentStreams",
-    args: [agentOwner as `0x${string}`, 0n],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!agentOwner, refetchInterval: 15_000 },
-  });
-
-  // 2. Contract-side timeout check
-  const { data: contractTimedOut } = useReadContract({
-    address: CONTRACTS.stream,
-    abi: IS_TIMED_OUT_ABI,
-    functionName: "isTimedOut",
-    args: [streamId0 as bigint ?? 0n],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!streamId0, refetchInterval: 15_000 },
-  });
-
-  // 3. Full stream data for local timestamp precision check
-  const { data: streamRaw } = useReadContract({
-    address: CONTRACTS.stream,
-    abi: STREAM_DETAIL_ABI,
-    functionName: "getStream",
-    args: [streamId0 as bigint ?? 0n],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!streamId0, refetchInterval: 15_000 },
-  });
-
-  // Derive local timeout: now - lastHeartbeat > mode buffer
-  // Status values: 0=Proposed, 1=Active, 2=Paused, 3=Completed, 4=Reclaimed, 5=Cancelled
-  // We flag dead for any non-terminal stream (not Completed/Reclaimed/Cancelled) where
-  // lastHeartbeat > 0 and the grace window has been exceeded.
-  let localTimedOut = false;
-  if (streamRaw) {
-    type SFields = { lastHeartbeat: bigint; mode: number; status: number };
-    const s      = (streamRaw as unknown) as SFields;
-    const lastHb = Number(s.lastHeartbeat);
-    const mode   = Number(s.mode);
-    const status = Number(s.status);
-    const buffer = MODE_BUFFER[mode] ?? 1800 + 1800;
-    // Terminal statuses (Completed=3, Reclaimed=4, Cancelled=5) — do not flag
-    const isTerminal = status >= 3;
-    if (!isTerminal && lastHb > 0 && nowSec - lastHb > buffer) {
-      localTimedOut = true;
-    }
-  }
-
-  // Either condition forces red; no data yet (no stream) → default green
-  const isDead = contractTimedOut === true || localTimedOut;
-
+function AgentStatusBadge({ live }: { live: AgentLive }) {
+  const st = LIVE_STYLE[live.state] ?? LIVE_STYLE.idle;
+  const pulsing = live.state === "ok" || live.state === "warn";
   return (
     <span className="shrink-0 flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full"
-          style={{
-            background: isDead ? "rgba(239,68,68,0.12)" : "rgba(34,197,94,0.12)",
-            color:      isDead ? "#ef4444" : "#16a34a",
-          }}>
+          style={{ background: st.bg, color: st.fg }}
+          title={live.activeStreamId ? `Running stream #${live.activeStreamId}` : "No running stream"}>
       <span style={{
-        display: "inline-block", width: 6, height: 6, borderRadius: "50%",
-        background: isDead ? "#ef4444" : "#22c55e",
-        boxShadow:  isDead ? "0 0 6px 2px rgba(239,68,68,0.55)" : "0 0 6px 2px rgba(34,197,94,0.55)",
-        animation:  isDead ? "none" : "pulse-glow 2s ease-in-out infinite",
+        display: "inline-block", width: 6, height: 6, borderRadius: "50%", background: st.dot,
+        boxShadow: live.state === "idle" ? "none" : `0 0 6px 2px ${st.dot}88`,
+        animation: pulsing ? "pulse-glow 2s ease-in-out infinite" : "none",
       }} />
-      {isDead ? "Timed Out" : "Alive"}
+      {st.text}
     </span>
   );
 }
@@ -514,8 +368,13 @@ const inputCls = "w-full rounded-xl px-4 py-3 text-sm outline-none transition-al
 
 function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
   const [feedEvents, setFeedEvents] = useState<FeedEvent[]>([]);
+  const live = useAgentLive(feedEvents);
   const feedRef = useRef<ActivityFeedHandle>(null);
-  const [expandedRow, setExpandedRow] = useState<number | null>(null);
+  // A link like https://www.pulserank.tech/#/agent/7 opens that agent's row.
+  const [expandedRow, setExpandedRow] = useState<number | null>(() => {
+    const m = /^#\/agent\/(\d+)/.exec(window.location.hash);
+    return m ? Number(m[1]) : null;
+  });
   const handleEvent = useCallback((ev: FeedEvent) => {
     setFeedEvents(prev => {
       if (prev.some(e => e.id === ev.id)) return prev;
@@ -683,13 +542,29 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
                     <div className="mono text-[10px] sm:text-xs leading-tight" style={{ color: T.placeholder }}>
                       {shortAddr(a.owner)}
                     </div>
+                    {live.forOwner(a.owner).activeStreamId !== null && (live.forOwner(a.owner).streak > 0 || live.forOwner(a.owner).automated) && (
+                      <div className="flex flex-wrap gap-1 mt-0.5">
+                        {live.forOwner(a.owner).streak > 0 && (
+                          <span className="text-[10px] font-semibold px-1.5 rounded-full" style={{ background: "rgba(14,165,233,0.12)", color: T.accent }}
+                                title="Heartbeats in a row that arrived inside the timeout window">
+                            {live.forOwner(a.owner).streak} on-time in a row
+                          </span>
+                        )}
+                        {live.forOwner(a.owner).automated && (
+                          <span className="text-[10px] font-semibold px-1.5 rounded-full" style={{ background: "rgba(139,92,246,0.12)", color: "#7c3aed" }}
+                                title="Heartbeats arrive almost exactly one interval apart, like a script. A signal, not proof.">
+                            Automated cadence
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {/* Tier + status — hidden on very small screens to preserve name space */}
                   <span className="text-[10px] sm:text-xs font-bold shrink-0 hidden xs:inline"
                         style={{ color: TIER_COLOR[a.tier] ?? T.subtle }}>
                     {a.tier}
                   </span>
-                  <AgentStatusBadge agentOwner={a.owner} agentId={a.agentId} />
+                  <AgentStatusBadge live={live.forOwner(a.owner)} />
                 </div>
                 <span className="mono text-xs sm:text-sm font-bold tabular-nums text-right" style={{ color: T.ink }}>{a.score}</span>
                 <span className="mono text-[10px] sm:text-xs tabular-nums text-right" style={{ color: T.accentMid }}>
@@ -699,6 +574,14 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
               {expandedRow === a.agentId && (
                 <div className="px-4 pb-3 pt-1" style={{ borderBottom: `1px solid ${T.border}` }}>
                   <AiInspector agentOwner={a.owner} agentName={a.name} compact />
+                  <button type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(`https://www.pulserank.tech/#/agent/${a.agentId}`)
+                        .then(() => toast.success("Agent link copied."), () => toast.error("Could not copy the link."));
+                    }}
+                    className="mt-2 text-xs underline" style={{ color: T.accent }}>
+                    Copy shareable link to this agent
+                  </button>
                 </div>
               )}
             </div>
@@ -751,6 +634,13 @@ const DURATION_SHORTCUTS = [
   { label: "30 min",  value: "30",  unit: "minutes" as const },
   { label: "1 day",   value: "1",   unit: "days"    as const },
   { label: "7 days",  value: "7",   unit: "days"    as const },
+] as const;
+
+// One-click starting points for the Funder form. They only fill in the existing fields.
+const STREAM_PRESETS = [
+  { label: "Quick demo",      hint: "0.20 USDC · 10 min · Strict",  amount: "0.20", value: "10", unit: "minutes" as const, mode: 1 as const },
+  { label: "Daily monitor",   hint: "5 USDC · 1 day · Normal",      amount: "5",    value: "1",  unit: "days"    as const, mode: 2 as const },
+  { label: "Weekend run",     hint: "20 USDC · 3 days · Relaxed",   amount: "20",   value: "3",  unit: "days"    as const, mode: 3 as const },
 ] as const;
 
 // ── WalletGuard banner ──────────────────────────────────────────────────────────
@@ -808,41 +698,18 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
   const agentIsValid = /^0x[0-9a-fA-F]{40}$/.test(agentAddr);
   const rules = useStreamRules(address, agentIsValid ? agentAddr : undefined);
 
-  // Step 1: approve USDC
-  const { writeContract: approve, data: approveTxHash, isPending: approving } = useWriteContract();
-  const { isLoading: approveConfirming } = useWaitForTransactionReceipt({ hash: approveTxHash });
+  // Funding flow: allowance check -> approve -> proposeStream,
+  // each step gated on its on-chain receipt (see useFundStream).
+  const fundFlow = useFundStream(
+    { agent: agentAddr, amount, durationSecs, mode: selectedMode },
+    () => {
+      setAgentAddr(""); setAmount(""); setDurationVal(""); setDurationUnit("minutes");
+      // Record timestamp for the 30-min cooldown
+      if (address) recordStreamCreated(address);
+    },
+  );
 
-  // Step 2: propose stream (enabled after approve confirmed)
-  const { writeContract: proposeStream, data: proposeTxHash, isPending: proposing } = useWriteContract();
-  const { isLoading: proposeConfirming } = useWaitForTransactionReceipt({ hash: proposeTxHash });
-
-  // Ref to hold latest form values for use inside approve's onSuccess callback
-  const pendingPropose = { agentAddr, amount, durationSecs, selectedMode } as const;
-  const pendingProposeRef = { current: pendingPropose };
-  pendingProposeRef.current = pendingPropose;
-
-  function triggerProposeStream() {
-    const { agentAddr: agent, amount: amt, durationSecs: dur, selectedMode: mode } = pendingProposeRef.current;
-    if (!agent || !amt || dur <= 0) return;
-    const usdcAmount = parseUnits(amt, 6);
-    proposeStream({
-      address: CONTRACTS.stream,
-      abi: STREAM_WRITE_ABI,
-      functionName: "proposeStream",
-      args: [agent as `0x${string}`, usdcAmount, BigInt(dur), mode, 0n],
-      chainId: ARC_MAINNET_ID,
-    }, {
-      onError: (e) => toast.error(`Stream failed: ${e.message.slice(0, 80)}`),
-      onSuccess: () => {
-        toast.success("Stream proposed successfully! The agent can now accept.");
-        setAgentAddr(""); setAmount(""); setDurationVal(""); setDurationUnit("minutes");
-        // Record timestamp for 30-min cooldown
-        if (address) recordStreamCreated(address);
-      },
-    });
-  }
-
-  const busy = approving || approveConfirming || proposing || proposeConfirming;
+  const busy = fundFlow.busy;
 
   function handlePropose() {
     if (!isConnected || !address) { toast.error("Connect your wallet first."); return; }
@@ -861,24 +728,10 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
       return;
     }
 
-    const usdcAmount = parseUnits(amount, 6);
-    approve({
-      address: USDC_ADDRESS,
-      abi: ERC20_APPROVE_ABI,
-      functionName: "approve",
-      args: [CONTRACTS.stream, usdcAmount],
-      chainId: ARC_MAINNET_ID,
-    }, {
-      onError: (e) => toast.error(`Approval rejected: ${e.message.slice(0, 80)}`),
-      onSuccess: () => triggerProposeStream(),
-    });
+    void fundFlow.fund();
   }
 
-  const btnLabel = approving ? "Approving USDC…"
-    : approveConfirming ? "Waiting for approval…"
-    : proposing ? "Proposing Stream…"
-    : proposeConfirming ? "Confirming…"
-    : "Propose Stream";
+  const btnLabel = fundFlow.label;
 
   return (
     <div className="space-y-4">
@@ -908,6 +761,23 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
             {/^0x[0-9a-fA-F]{40}$/.test(agentAddr) && (
               <AiInspector agentOwner={agentAddr} agentName="Target Agent" compact />
             )}
+
+            {/* Presets */}
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: T.subtle }}>
+                Quick start
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {STREAM_PRESETS.map(p => (
+                  <button key={p.label} type="button" title={p.hint}
+                    onClick={() => { setAmount(p.amount); setDurationVal(p.value); setDurationUnit(p.unit); setSelectedMode(p.mode); }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:brightness-105"
+                    style={{ background: "rgba(255,255,255,0.60)", border: `1px solid ${T.border}`, color: T.muted }}>
+                    {p.label} <span style={{ color: T.placeholder, fontWeight: 400 }}>· {p.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: T.subtle }}>
@@ -1023,6 +893,20 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
               </div>
             </div>
 
+            {/* Score preview: what the agent can earn from heartbeats on this stream */}
+            {fundFlow.totalAmount !== null && durationSecs > 0 && (() => {
+              const interval = DEFAULT_MODE_TIMING[selectedMode].interval;
+              const pts = scoringHeartbeats(fundFlow.totalAmount, durationSecs, interval);
+              return (
+                <p className="text-xs rounded-lg px-3 py-2" style={{ background: "rgba(14,165,233,0.06)", border: `1px solid ${T.border}`, color: T.subtle }}>
+                  <span className="font-semibold" style={{ color: T.muted }}>Score preview: </span>
+                  {pts > 0
+                    ? `up to +${pts} reputation points if the agent sends a heartbeat every ${formatSecs(interval)} (a little less in practice).`
+                    : "this stream adds no reputation points. Heartbeats only score while at least 1 USDC of the stream is still unearned."}
+                </p>
+              );
+            })()}
+
             {/* Heads-up about the agent and your other streams. Informational only: it never blocks Propose Stream. */}
             {rules.checks.some(c => !c.ok) && (
               <div className="rounded-xl px-3 py-2.5 space-y-1"
@@ -1038,12 +922,20 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
               </div>
             )}
 
-            <button onClick={handlePropose} disabled={busy}
+            <button onClick={handlePropose} disabled={busy || fundFlow.insufficient}
               className="w-full rounded-xl py-3.5 text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98] mt-1 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               style={{ background: T.accentGrad, color: "#fff", boxShadow: "0 4px 14px rgba(2,132,199,0.28)" }}>
               {busy && <Loader2 size={15} className="animate-spin" />}
               {btnLabel}
             </button>
+            {fundFlow.insufficient && (
+              <p className="text-xs text-center" style={{ color: "#b45309" }}>
+                Your USDC balance ({fundFlow.usdcDisplay}) is below this budget. Add USDC to your wallet to continue.
+              </p>
+            )}
+            {fundFlow.error && (
+              <p className="text-xs text-center" style={{ color: "#dc2626" }}>{fundFlow.error}</p>
+            )}
           </div>
         )}
       </div>
@@ -1460,13 +1352,13 @@ export default function App() {
             {tab === "leaderboard" && <LeaderboardPanel setTab={setTab} />}
             {tab === "funder"      && <FunderPanel key={prefill?.nonce ?? 0} prefill={prefill?.data} />}
             {tab === "agent"       && <AgentPanel />}
-            {tab === "docs"        && <DocsPanel />}
+            {tab === "docs"        && <Suspense fallback={null}><DocsPanel /></Suspense>}
           </main>
         </StreamAgainContext.Provider>
 
         <ContractBar />
 
-        <AiWidget />
+        <Suspense fallback={null}><AiWidget /></Suspense>
 
         <div className="flex justify-center pb-5 pt-1">
           <a href="https://studio.arc.io" target="_blank" rel="noopener noreferrer"

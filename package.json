@@ -9,12 +9,15 @@
     "deploy:self": "bun run ./scripts/self-deploy.ts",
     "compass:deploy": "bun run ./scripts/compass-deploy.ts",
     "fetch:abi": "bun run ./scripts/fetch-abi.ts",
+    "runner": "bun run ./scripts/heartbeat-runner.ts",
     "lint": "oxlint --type-aware src scripts --fix; s=$?; oxlint --fix .; exit $((s>0?s:$?))",
     "typecheck": "tsc --noEmit",
     "check": "bash scripts/check.sh",
     "contracts:build": "forge build",
     "contracts:test": "forge test",
-    "deploy:patch": "bun run ./scripts/deploy-pulse-mainnet.ts"
+    "deploy:patch": "bun run ./scripts/deploy-pulse-mainnet.ts",
+    "owner-ops": "bun run scripts/owner-ops.ts",
+    "runner:setup": "bun run scripts/runner-setup.ts"
   },
   "dependencies": {
     "@circle-fin/adapter-viem-v2": "^1.18.0",

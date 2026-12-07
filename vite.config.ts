@@ -34,6 +34,10 @@ export default defineConfig({
       'vite-plugin-node-polyfills/shims/process',
     ],
   },
+  build: {
+    // Docs and the AI assistant are lazy-loaded from App.tsx, so they ship as separate files.
+    chunkSizeWarningLimit: 1400,
+  },
   server: {
     allowedHosts: true,
     cors: true,

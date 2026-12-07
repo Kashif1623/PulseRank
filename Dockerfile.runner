@@ -1,0 +1,11 @@
+# Heartbeat runner in a container:
+#   docker build -f Dockerfile.runner -t pulserank-runner .
+#   docker run -d --restart unless-stopped --env-file .env pulserank-runner --auto-accept --auto-settle
+# .env needs AGENT_PRIVATE_KEY (a dedicated wallet). It is passed at run time and never baked into the image.
+FROM oven/bun:1-alpine
+WORKDIR /app
+RUN echo '{"name":"pulserank-runner","type":"module","dependencies":{"viem":"^2"}}' > package.json && bun install
+COPY src/contracts.json src/contracts.json
+COPY src/core src/core
+COPY scripts/heartbeat-runner.ts scripts/heartbeat-runner.ts
+ENTRYPOINT ["bun", "run", "scripts/heartbeat-runner.ts"]

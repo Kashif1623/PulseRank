@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import contractsJson from "./contracts.json";
 import { useStreamAgain } from "./StreamAgainContext";
 import { useAgentBusyWith } from "./singleStream";
+import { UptimeBadge, StreamTelemetry } from "./UptimeBadge";
 
 const ARC_MAINNET_ID = 5042;
 const STREAM_CONTRACT = contractsJson.contracts.PulseStreamV2.address as `0x${string}`;
@@ -789,6 +790,16 @@ export function StreamCard({
               })()
           }
         </div>
+      )}
+
+      {/* Live heartbeat telemetry for a running stream */}
+      {isActive && stream.startTime > 0n && (
+        <>
+        <UptimeBadge lastHeartbeat={stream.lastHeartbeat} mode={stream.mode} />
+        <StreamTelemetry streamId={stream.streamId} mode={stream.mode} startTime={stream.startTime}
+          pausedDuration={stream.pausedDuration} durationSecs={stream.durationSecs}
+          totalAmount={stream.totalAmount} earnedAmount={stream.earnedAmount} />
+        </>
       )}
 
       {/* Agent actions — shown when role===agent OR same wallet is both funder+agent */}

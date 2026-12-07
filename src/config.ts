@@ -96,6 +96,10 @@ const arcMainnetTransport: Transport = ALCHEMY_ARC_URL
     )
   : http(ARC_FALLBACK_URL)
 
+// WalletConnect (mobile wallets, QR code). Needs a free project ID from https://cloud.reown.com and the
+// site domain added to that project's allowlist. Without it, only browser-extension wallets are offered.
+const WC_PROJECT_ID = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID?.trim()
+
 export const config = createConfig(
   getDefaultConfig({
     // App metadata — shown in WalletConnect modal and mobile wallet popups
@@ -103,10 +107,11 @@ export const config = createConfig(
     appDescription: 'Autonomous AI agent monitoring and escrow protocol on Arc Mainnet.',
     appUrl:         'https://www.pulserank.tech',
     appIcon:        'https://www.pulserank.tech/logo.svg',
-    walletConnectProjectId: 'pulserank',   // placeholder; replace with real WC project ID for production
+    walletConnectProjectId: WC_PROJECT_ID || 'pulserank', // 'pulserank' is only a placeholder: WalletConnect stays off without a real ID
 
     chains: [arcMainnet, arcTestnet, mainnet],
-    connectors: [injected()],
+    // With a real project ID, ConnectKit's default wallet list is used (WalletConnect, Coinbase, browser wallets).
+    ...(WC_PROJECT_ID ? {} : { connectors: [injected()] }),
     transports: {
       [arcMainnet.id]: arcMainnetTransport,
       [arcTestnet.id]: http(),
