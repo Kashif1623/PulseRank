@@ -1,0 +1,32 @@
+You are continuing work on PulseRank, a pay-while-alive USDC streaming escrow and reputation protocol for AI agents on Arc (Circle's L1, native gas is USDC). Repo: github.com/Kashif1623/PulseRank, branch main, commit 023c510 or later. Pull it first, then run `bun install` and `forge build`.
+
+RULES (read first)
+- Mainnet transactions use real funds and cannot be undone. Always run `plan` or the dry run first, show me the output, and wait for my explicit "go" before any `--confirm`. Never print or log secrets (.env, CIRCLE_API_KEY, CIRCLE_ENTITY_SECRET, private keys, tokens).
+- Do NOT change or redeploy the live v2.3 contracts. Do NOT change the V3 launch defaults (penalty 0, agent bond 0). Keep the v2.3 treasury UNSET (my decision: funders keep 100% refunds; the penalty model lives in V3).
+- The Peach EURC swap stays locked and out of main. Do not push anything Peach-related.
+- Mainnet USDC ERC-20 interface is 0x3600000000000000000000000000000000000000 (6 decimals). Native gas balance has 18 decimals; never mix the two.
+
+LIVE STATE (Arc Mainnet, chain 5042)
+- PulseRegistryV2 0x43d74ECe631598746E137CC43a81dFE5C8565aD1, PulseScoreV2 0x418FC1385B55Bd1b26B0c5B7094502ed094864Ce, PulseTaskV2 0x8f893D6ad7fa39C881468C556c279b56306C193B, PulseStreamV2 (v2.3) 0xf2abae8d8d070d94f948bd86474dfdd5158b87f9.
+- Owner/deployer: the Circle developer-controlled wallet 0x1BC3E8B8bd8724D13DAE6dE9602f9e4Dd1a682E8 (no raw key; signed through the Circle API). Treasury is unset, no pending proposal (re-check with `bun run owner-ops:circle status`).
+- Everything below was written, tested and rehearsed on Arc Testnet (chain 5042002) with a throwaway key (`--local-test`). The Circle API sender (`CircleSender` in scripts/circle-common.ts) could NOT be exercised without credentials, so treat its first mainnet use carefully (deploy one small thing, check, continue).
+
+WHAT TO DEPLOY (in this order, each with your own plan/dry run first)
+1. Card Registry and Receipt Registry (upgradeable-by-design, non-custodial, no funds). Read docs/RECORDS-REPORT.md.
+   - `bun run deploy:records plan`, then `bun run deploy:records deploy --confirm` (type the phrase it asks for), then `bun run deploy:records verify`. It deploys each implementation plus an ERC-1967 proxy that calls initialize(owner, upgradeDelay=2 days) atomically, then registers the first schema. State is saved to contracts/deployments/records-arc-mainnet.json and a re-run resumes without redeploying.
+   - Keep the two PROXY addresses. Testnet reference: contracts/deployments/records-arc-testnet.json. 193 Foundry tests pass (`forge test --match-path 'contracts/test/records/PulseRecords.*t.sol'`).
+2. PulseRank V3 suite. DO NOT deploy to mainnet until I confirm an independent audit exists (see docs/V3-REPORT.md: three internal review rounds, 386 tests, but no independent audit and no Slither run on the final code).
+   - `bun run deploy:v3 plan`, `deploy --confirm`, wait for the admin delay (default 172800 s), `finalize --confirm` (commits the SCORE and TASK module slots), `verify`. PulseScoreV2 is passed as the baseline so existing agents keep their score. Policy 1 must show penalty 0 and bond 0 in `verify`.
+   - Then ownership: start with the Circle wallet as owner; when I have a multisig (Safe is supported on Arc mainnet), run `handover --final-owner 0xSAFE --confirm` (two-step: the Safe must call acceptOwnership() on each of the 7 contracts, so I will do that part in Safe).
+   - Contracts: PulseStreamLogic (library), PulseRegistryV3, PulseVerifierRegistry, PulseTaskV3, PulseScoreV3, PulsePolicy, PulseModuleRegistry, PulseStreamV3 (links the library, creates PulseStreamViews in its constructor), PulseOnboardingRouter. Run `forge test --match-path 'contracts/test/v3/PulseV3.*t.sol'` before deploying (expect 386 passing). Do not run the V2 invariant suites (memory).
+3. After each mainnet deploy: update contracts/deployments, tell me the addresses, and open a PR or push to main only if I say so.
+
+WHAT IS NOT DONE YET (build these after the deploys; ask me which first)
+A. App support (the site only reads v2.3 today): read PulseCardRegistry (current, superseded and revoked badge on the Agent Card screen, publish/revoke buttons for the card owner) and PulseReceiptRegistry (a list of issuer-signed "past work proofs", grouped by issuer, unknown issuers collapsed); a "Save receipt" button (PDF/JSON/PNG with QR) for streams, first from v2.3 state and events, later from V3 receipts; V3 support in the app (agentId-based score, tasks, policy and receipt views). Hook the new addresses through VITE_ env variables and document them in README.
+B. Review: re-run Slither on contracts/v3 and contracts/records, one more review round on the latest V3 code, richer revert errors (low), independent audit (mine to arrange).
+C. Ops (mine, but remind me): Alchemy key domain allowlist must include www.pulserank.tech and pulse-rank-ruddy.vercel.app (localhost is blocked by CORS, which is why the chart can be slow without it); Vercel env vars VITE_ALCHEMY_API_KEY, VITE_ALCHEMY_ARC_MAINNET_URL, VITE_WALLETCONNECT_PROJECT_ID; Reown dashboard allowlist for both domains; revoke the GitHub token that was pasted in .env.
+D. Tests I could not run: heartbeat runner live send (needs a funded agent wallet and an active stream, `bun run runner:setup` then a 0.20 USDC, 10 minute Strict demo stream); Sentinel live reclaim (`bun run sentinel`); Dockerfile.runner build; WalletConnect on a real phone; the Circle API calls inside scripts/circle-common.ts.
+E. Product backlog: public /api/agent endpoint (alive, score, streams, last heartbeat) plus Telegram/Discord/X bots and a verify library; Agent Cards v2 trust screen (stream history, live status, receipts, "what this card proves and does not prove"); DreamNet-style receipt ingestion through the Receipt Registry (their receipts are sha256 hashes; the issuer wallet and key are not decided, so keep KNOWN_ISSUERS empty until DreamNet confirms); weekly rewards design in arc-studio-plans/weekly-yield-claims.md (not built); Binance Agent ID as an unverified profile claim only.
+
+HOW TO WORK
+Start by reading README.md, docs/V3-REPORT.md, docs/RECORDS-REPORT.md and arc-studio-plans/pulserank-project-log.md. Report what you ran and the exact output of every plan, verify and test command. If anything in a plan looks wrong (addresses, owner, delay, USDC balance), stop and ask me.
