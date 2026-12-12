@@ -25,11 +25,24 @@ const PERIOD_MS = 24 * 60 * 60 * 1000; // 1-day candles (covers 30 days of histo
  * Build candles purely from real feed events.
  * Returns null (empty state) when there are no events at all.
  */
-function buildCandlesFromEvents(events: FeedEvent[]): Candle[] | null {
+/**
+ * Candle size that makes the newest-to-oldest events visible. One day per candle (30 days) when there is
+ * recent activity; if the protocol has been quiet, candles grow (up to 14 days each) so older real
+ * activity still shows instead of an empty chart.
+ */
+function pickPeriodMs(events: FeedEvent[]): number {
+  if (events.length === 0) return PERIOD_MS;
+  const oldest = Math.min(...events.map(e => e.ts));
+  const days   = Math.ceil((Date.now() - oldest) / PERIOD_MS);
+  const per    = Math.min(14, Math.max(1, Math.ceil(days / PERIODS)));
+  return per * PERIOD_MS;
+}
+
+function buildCandlesFromEvents(events: FeedEvent[], periodMs: number = 24 * 60 * 60 * 1000): Candle[] | null {
   if (events.length === 0) return null;
 
   const now    = Date.now();
-  const oldest = now - PERIODS * PERIOD_MS;
+  const oldest = now - PERIODS * periodMs;
 
   // Bucket events into 2-hour windows
   const buckets: { positive: number; negative: number }[] =
@@ -38,7 +51,7 @@ function buildCandlesFromEvents(events: FeedEvent[]): Candle[] | null {
   events.forEach(ev => {
     if (ev.ts < oldest) return;
     const age    = now - ev.ts;
-    const bucket = Math.min(PERIODS - 1, Math.floor(age / PERIOD_MS));
+    const bucket = Math.min(PERIODS - 1, Math.floor(age / periodMs));
     const idx    = PERIODS - 1 - bucket; // newest → rightmost
     if (ev.positive) buckets[idx].positive++;
     else             buckets[idx].negative++;
@@ -57,7 +70,7 @@ function buildCandlesFromEvents(events: FeedEvent[]): Candle[] | null {
 
     if (total === 0) {
       // Empty bucket: flat doji candle at current price
-      const d = new Date(now - (PERIODS - 1 - i) * PERIOD_MS);
+      const d = new Date(now - (PERIODS - 1 - i) * periodMs);
       candles.push({
         label:    `${d.getMonth()+1}/${d.getDate()}`,
         open: price, high: price, low: price, close: price,
@@ -80,7 +93,7 @@ function buildCandlesFromEvents(events: FeedEvent[]): Candle[] | null {
       const low       = Math.max(0,    bodyBot - Math.max(10, b.negative * 4));
       price = close;
 
-      const d = new Date(now - (PERIODS - 1 - i) * PERIOD_MS);
+      const d = new Date(now - (PERIODS - 1 - i) * periodMs);
       candles.push({
         label:    `${d.getMonth()+1}/${d.getDate()}`,
         open, high, low, close,
@@ -114,7 +127,8 @@ export function ActivityChart({ events = [] }: Props) {
     return () => ro.disconnect();
   }, []);
 
-  const candles = useMemo(() => buildCandlesFromEvents(events), [events]);
+  const periodMs = useMemo(() => pickPeriodMs(events), [events]);
+  const candles = useMemo(() => buildCandlesFromEvents(events, periodMs), [events, periodMs]);
 
   // ── Empty state ─────────────────────────────────────────────────────────────
   if (!candles) {
@@ -142,7 +156,7 @@ export function ActivityChart({ events = [] }: Props) {
           </p>
         </div>
 
-        <div className="flex items-center gap-4 mt-1 px-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 px-1">
           <div className="flex items-center gap-1">
             <div className="w-2.5 h-2.5 rounded-sm" style={{ background: "#22c55e" }} />
             <span className="text-xs" style={{ color: T.subtle }}>Heartbeat / completed</span>
@@ -240,11 +254,16 @@ export function ActivityChart({ events = [] }: Props) {
               fontSize={8} fill={T.subtle}>Score</text>
       </svg>
 
-      <div className="flex items-center gap-4 mt-1 px-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 px-1">
         <div className="flex items-center gap-1">
           <div className="w-2.5 h-2.5 rounded-sm" style={{ background: "#22c55e" }} />
           <span className="text-xs" style={{ color: T.subtle }}>Heartbeat / completed</span>
-        </div>
+          {periodMs > PERIOD_MS && (
+          <span className="ml-auto text-xs" style={{ color: T.subtle }}>
+            1 candle = {Math.round(periodMs / PERIOD_MS)} days
+          </span>
+        )}
+      </div>
         <div className="flex items-center gap-1">
           <div className="w-2.5 h-2.5 rounded-sm" style={{ background: "#ef4444" }} />
           <span className="text-xs" style={{ color: T.subtle }}>Reclaim / penalty</span>

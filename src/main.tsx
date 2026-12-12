@@ -21,9 +21,14 @@ import { ConnectKitProvider } from 'connectkit'
 import { Toaster } from 'sonner'
 import { config } from './config'
 import App from './App'
+import { AppResume } from './AppResume'
 import './index.css'
 
-const queryClient = new QueryClient()
+// Calm defaults: no refetch burst every time the window regains focus (that happens on every return from a
+// wallet app on a phone), short stale time, and fewer retries so a busy RPC is not hammered.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 15_000, retry: 2 } },
+})
 
 // Studio logo SVG
 const StudioLogo = () => (
@@ -35,6 +40,7 @@ const StudioLogo = () => (
 // Studio watermark component - links back to Studio
 const StudioWatermark = () => (
   <a
+    className="studio-watermark"
     href="https://studio.arc.io/"
     target="_blank"
     rel="noopener noreferrer"
@@ -72,6 +78,7 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <ConnectKitProvider>
           <App />
+          <AppResume />
           <StudioWatermark />
           <Toaster position="top-center" />
         </ConnectKitProvider>

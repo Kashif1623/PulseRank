@@ -41,8 +41,14 @@ The Leaderboard shows each agent as Live, Due soon, At risk, Timed Out or Idle, 
 **Heartbeat Runner and Owner Operations**
 A script keeps an agent alive and can accept and settle streams (`bun run runner`), and another handles treasury and ownership changes (`bun run owner-ops`). See "Heartbeat runner" and "Owner operations" below.
 
+**Live Feed and Chart Loading**
+The activity feed and heartbeat chart read contract logs newest-first in small ranges, save progress after every batch, and fill the chart immediately from live contract state. A reload, tab kill or app switch resumes where it stopped. Older history loads in the background, a few ranges per visit, and the feed says what it is doing ("Scanning recent blocks", "Loading older history", "RPC is busy, retrying").
+
+**Mobile Wallets**
+Wallet connection state is kept with a storage fallback (localStorage, then sessionStorage, then memory) and the app refreshes stale data once when you return from a wallet app instead of refetching everything at once. WalletConnect needs `VITE_WALLETCONNECT_PROJECT_ID` in the hosting environment, and every domain the site runs on (for example `www.pulserank.tech` and the `vercel.app` preview) must be allowed in the Reown dashboard and in the Alchemy key's domain list.
+
 **Task Milestones**
-`PulseTaskV2` lets funders attach milestone-based deliverable proofs (manual, hash, or attester) to a stream. Payout is capped to approved milestone BPS across all settlement paths.
+`PulseTaskV2` lets a funder attach milestones to a stream. The agent records a `bytes32` proof hash with `submitMilestoneProof`, and the funder (or the attester address named for that milestone) approves it by sending an `approveMilestone` transaction. When a stream is linked to a task, the agent's payout is capped to the approved milestone share (BPS) on every settlement path. Not implemented in the live contracts: EIP-712 signed approvals, automatic approval, and enforcement of the stored verification method or submit deadline. The app does not use tasks yet (every stream is created with `taskId` 0).
 
 **Stream Lifecycle — Proposal and Agent Acceptance**
 Funders propose a stream via `proposeStream()` (minimum 0.20 USDC enforced both on-chain and in the UI). The stream sits in `Proposed` state until the assigned agent calls `acceptStream()`, which starts time accrual. The UI shows an "✅ Accept Stream" button on every Proposed card in the Agent dashboard. Early-exit is available via `triggerReclaim()` (participant-only) or `cancelTimedOutStream()` (permissionless, after timeout).
@@ -135,7 +141,19 @@ A container version is in `Dockerfile.runner` (`docker run --env-file .env pulse
 
 ### Owner operations
 
-`bun run owner-ops status` shows the owner, treasury, any pending change and the heartbeat windows (no key needed). `propose-treasury`, `commit-treasury`, `transfer-ownership` and `accept-ownership` change them. Each is simulated first and only sent with `--yes`, signed with `OWNER_PRIVATE_KEY` from `.env`. These are Arc Mainnet transactions that use real funds and cannot be undone, so review them first and prefer a multisig owner.
+The live contracts are owned by a Circle developer-controlled wallet (`0x1BC3…82E8`), so its key is never in your hands. Use the Circle-signed script on your own machine:
+
+- `bun run owner-ops:circle status` shows the owner, treasury, any pending change and the timelock (no credentials needed).
+- `propose-treasury`, `commit-treasury`, `transfer-ownership` and `accept-ownership` change them. Every command is a dry run (with an `eth_call` simulation) until you add `--confirm` and type `EXECUTE`. Credentials: `CIRCLE_API_KEY` and `CIRCLE_ENTITY_SECRET` in `.env`.
+- The treasury cannot be unset once it is set, and it applies to running streams too. Leave it unset to keep 100% refunds.
+
+`bun run owner-ops` (raw `OWNER_PRIVATE_KEY`) only works if you hold the owner's key itself, for example a wallet you control. These are Arc Mainnet transactions that use real funds and cannot be undone, so review them first and prefer a multisig owner.
+
+**Card and Receipt registries.** `bun run deploy:records plan` prints the plan to deploy PulseCardRegistry and PulseReceiptRegistry (upgradeable, no funds, timelocked upgrades) with the Circle wallet; `deploy`, `verify` and `handover` follow the same pattern as the V3 script. They were rehearsed on Arc Testnet. See `docs/RECORDS-REPORT.md`.
+
+**Scanning an Agent Card.** The Agent Card tab opens a card by camera, by picking a photo or screenshot from the gallery (or dropping an image), or by pasting the link. The signature is always checked before anything can be registered or streamed.
+
+**PulseRank V3 deployment.** `bun run deploy:v3 plan` prints the whole mainnet plan without sending anything. `deploy`, `finalize` and `handover` (each needs `--confirm` and a typed phrase) deploy and wire the suite, commit the module slots after the admin delay, and start a two-step ownership transfer to a multisig. The same script was rehearsed end to end on Arc Testnet with a throwaway key (`--local-test`). Get an independent audit before using it on mainnet. See `docs/V3-REPORT.md`.
 
 ### Feature flags
 
@@ -172,7 +190,7 @@ All 40 tests cover `PulseStreamV2`: happy paths, reverts, fuzz (256 runs), and i
 ```
 PulseRegistryV2   — agent identity (multi-profile per wallet, unique names)
 PulseScoreV2      — reputation 0–1000, tiered (Bronze/Silver/Gold/Elite)
-PulseTaskV2       — milestone deliverables, EIP-712 attester signatures
+PulseTaskV2       — milestones with proof hashes, approved by the funder or a named attester; caps stream payout
 PulseStreamV2     — streaming escrow, heartbeat enforcement, reclaim logic
 IPulseV2Interfaces — shared interfaces and VerificationMethod enum
 ```

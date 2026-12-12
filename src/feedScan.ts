@@ -153,70 +153,108 @@ export function saveCachedEvents(evs: FeedEvent[]) {
   } catch { /* quota / private mode */ }
 }
 
-/** Last fully scanned block per contract address (lower-cased). */
-type Cursor = Record<string, string>;
-function loadCursor(): Cursor {
+// ── Coverage (which block ranges were fully read) ─────────────────────────────
+
+/**
+ * Per contract, one contiguous block range [from, to] that has been read completely. The recent window is
+ * scanned newest-first, so the chart fills from "now" backwards and every batch is saved immediately: a
+ * reload, tab kill or app switch resumes where it stopped instead of starting over.
+ */
+type Coverage = Record<string, { from: string; to: string }>;
+const LS_COVER_KEY  = "pulserank_feed_cover_v1";
+const LS_CURSOR_OLD = "pulserank_feed_scan_v3"; // old forward cursor: last block read, always from the deploy block
+
+function loadCoverage(floors: Record<string, bigint>): Coverage {
   ensureSchema();
   try {
-    const raw = localStorage.getItem(LS_CURSOR_KEY);
-    return raw ? (JSON.parse(raw) as Cursor) : {};
+    const raw = localStorage.getItem(LS_COVER_KEY);
+    if (raw) return JSON.parse(raw) as Coverage;
+    // Migrate the old cursor: it only advanced after a complete scan from the deploy block.
+    const old = localStorage.getItem(LS_CURSOR_OLD);
+    if (!old) return {};
+    const cursor = JSON.parse(old) as Record<string, string>;
+    const out: Coverage = {};
+    for (const [addr, to] of Object.entries(cursor)) {
+      const floor = floors[addr];
+      if (floor !== undefined) out[addr] = { from: floor.toString(), to };
+    }
+    return out;
   } catch { return {}; }
 }
-function saveCursor(c: Cursor) {
-  try { localStorage.setItem(LS_CURSOR_KEY, JSON.stringify(c)); } catch { /* ignore */ }
+function saveCoverage(c: Coverage) {
+  try { localStorage.setItem(LS_COVER_KEY, JSON.stringify(c)); } catch { /* ignore */ }
 }
 
 // ── Scanning ─────────────────────────────────────────────────────────────────
 
-const START_SPAN = 20_000n;
-const MIN_SPAN   = 500n;
+/** The public Arc RPC rejects ranges over 10,000 blocks, so stay below that everywhere. */
+const SPAN         = 9_000n;
+const MIN_SPAN     = 500n;
+/** Roughly 7 days at about 2 blocks per second: what the chart needs first. */
+const RECENT_BLOCKS = 1_300_000n;
+/** Older history is filled in the background, this many ranges per page visit. */
+const BACKFILL_CHUNKS = 40;
+const PARALLEL = 3;
+/** Rough block rate, only used to date an event when its block time cannot be read. */
+const BLOCKS_PER_SEC = 2.2;
 
-/**
- * Walks [start, latest] in ranges. If the RPC rejects a range, the range is halved.
- * Stops (without skipping) when even the minimum range fails, so the cursor never
- * jumps past blocks that were not actually read.
- */
-async function scanRange<L>(
-  fetchRange: (from: bigint, to: bigint) => Promise<L[]>,
-  start: bigint,
-  latest: bigint,
-): Promise<{ logs: L[]; scannedTo: bigint }> {
-  const logs: L[] = [];
-  let from = start;
-  let span = START_SPAN;
-  let scannedTo = start - 1n;
-  let attempts = 0;
-  while (from <= latest) {
-    const to = from + span - 1n < latest ? from + span - 1n : latest;
-    try {
-      logs.push(...(await fetchRange(from, to)));
-      scannedTo = to;
-      from = to + 1n;
-      attempts = 0;
-    } catch {
-      // Back off first (the RPC may be throttling), then shrink the range.
-      attempts += 1;
-      if (attempts >= 4 && span <= MIN_SPAN) break;
-      await new Promise(r => setTimeout(r, 600 * attempts));
-      if (attempts % 2 === 0 && span > MIN_SPAN) span = span / 2n;
-    }
-  }
-  return { logs, scannedTo };
+export type ScanPhase = "recent" | "backfill" | "done" | "retrying";
+export interface ScanProgress {
+  phase: ScanPhase;
+  /** Oldest block read so far for the main stream contract (null before the first batch). */
+  coveredFrom: bigint | null;
+  latest: bigint | null;
+  /** Approximate days of history loaded for the main stream contract. */
+  daysLoaded: number | null;
 }
 
 type ScanClient = NonNullable<ReturnType<typeof usePublicClient>>;
+type Listener = (events: FeedEvent[], progress: ScanProgress) => void;
 
-const blockTimeCache = new Map<bigint, number>();
-async function resolveBlockTimes(client: ScanClient, blocks: bigint[]) {
-  const need = [...new Set(blocks)].filter(b => !blockTimeCache.has(b));
-  for (let i = 0; i < need.length; i += 8) {
-    await Promise.all(need.slice(i, i + 8).map(async b => {
-      try {
-        const blk = await client.getBlock({ blockNumber: b });
-        blockTimeCache.set(b, Number(blk.timestamp) * 1000);
-      } catch { /* leave unresolved */ }
-    }));
+const listeners = new Set<Listener>();
+let lastProgress: ScanProgress = { phase: "recent", coveredFrom: null, latest: null, daysLoaded: null };
+/** Subscribe to scan batches. Called with only the newly found events of each batch. */
+export function subscribeScan(fn: Listener): () => void {
+  listeners.add(fn);
+  fn([], lastProgress);
+  return () => { listeners.delete(fn); };
+}
+function emit(events: FeedEvent[], progress: Partial<ScanProgress>) {
+  lastProgress = { ...lastProgress, ...progress };
+  listeners.forEach(l => l(events, lastProgress));
+}
+
+/** Waits (up to a limit) while the tab is in the background so a hidden page does not burn requests. */
+async function whileVisible() {
+  const start = Date.now();
+  while (typeof document !== "undefined" && document.hidden && Date.now() - start < 5 * 60_000) {
+    await new Promise(r => setTimeout(r, 1_000));
   }
+}
+
+/**
+ * One range with retries. After repeated failures the range is halved on the side AWAY from the walking
+ * direction, so whatever is read stays adjacent to what was already covered. Returns the range actually read,
+ * or null if even the minimum range keeps failing.
+ */
+async function fetchWithBackoff<L>(
+  fetchRange: (from: bigint, to: bigint) => Promise<L[]>,
+  from: bigint, to: bigint, dir: "down" | "up",
+): Promise<{ logs: L[]; from: bigint; to: bigint } | null> {
+  let lo = from, hi = to;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      return { logs: await fetchRange(lo, hi), from: lo, to: hi };
+    } catch {
+      await new Promise(r => setTimeout(r, 500 * attempt));
+      const span = hi - lo + 1n;
+      if (attempt % 2 === 0 && span > MIN_SPAN) {
+        if (dir === "down") lo = hi - span / 2n + 1n; // keep the newer half, the older half is read next time
+        else hi = lo + span / 2n - 1n;                // keep the older half, the newer half is read next time
+      }
+    }
+  }
+  return null;
 }
 
 type Raw = {
@@ -229,8 +267,8 @@ type Raw = {
 
 function big(v: unknown): string { return typeof v === "bigint" ? v.toString() : "?"; }
 
-function toFeedEvent(r: Raw): FeedEvent | null {
-  const ts = blockTimeCache.get(r.block) ?? Date.now();
+function toFeedEvent(r: Raw, tsOf: (b: bigint) => number): FeedEvent | null {
+  const ts = tsOf(r.block);
   const base = { blockNumber: r.block, ts };
   const sid = big(r.args.streamId);
   switch (r.name) {
@@ -286,53 +324,142 @@ function toRaws(logs: DecodedLog[]): Raw[] {
   );
 }
 
-async function doScan(client: ScanClient): Promise<FeedEvent[]> {
-  const latest = await client.getBlockNumber();
-  const cursor = loadCursor();
-  const startFor = (address: string, floor: bigint) => {
-    const saved = cursor[address.toLowerCase()];
-    return saved !== undefined && BigInt(saved) + 1n > floor ? BigInt(saved) + 1n : floor;
-  };
-
-  const streamTargets = [
-    { address: STREAM_ADDR, floor: STREAM_DEPLOY_BLOCK },
-    ...LEGACY_STREAMS.map(l => ({ address: l.address, floor: l.fromBlock })),
-  ];
-
-  const streamScans = await Promise.all(streamTargets.map(async t => {
-    const from = startFor(t.address, t.floor);
-    const r = await scanRange(
-      (fromBlock, toBlock) => client.getLogs({ address: t.address, events: STREAM_EVENTS_ABI, fromBlock, toBlock }),
-      from, latest);
-    return { address: t.address, from, scannedTo: r.scannedTo, raws: toRaws(r.logs) };
-  }));
-
-  const taskFrom = startFor(TASK_ADDR, TASK_DEPLOY_BLOCK);
-  const taskScan = await scanRange(
-    (fromBlock, toBlock) => client.getLogs({ address: TASK_ADDR, events: TASK_EVENTS_ABI, fromBlock, toBlock }),
-    taskFrom, latest);
-
-  const raws: Raw[] = [...streamScans.flatMap(s => s.raws), ...toRaws(taskScan.logs)];
-
-  await resolveBlockTimes(client, raws.map(r => r.block));
-  const events = raws.flatMap(r => { const e = toFeedEvent(r); return e ? [e] : []; });
-
-  // Persist events first, then advance the cursors, so a gap can never appear.
-  saveCachedEvents(events);
-  const next: Cursor = { ...cursor };
-  for (const s of streamScans) {
-    if (s.scannedTo >= s.from) next[s.address.toLowerCase()] = s.scannedTo.toString();
+const blockTimeCache = new Map<bigint, number>();
+async function resolveBlockTimes(client: ScanClient, blocks: bigint[]) {
+  const need = [...new Set(blocks)].filter(b => !blockTimeCache.has(b));
+  for (let i = 0; i < need.length; i += 6) {
+    await Promise.all(need.slice(i, i + 6).map(async b => {
+      try {
+        const blk = await client.getBlock({ blockNumber: b });
+        blockTimeCache.set(b, Number(blk.timestamp) * 1000);
+      } catch { /* the estimate below is used instead */ }
+    }));
   }
-  if (taskScan.scannedTo >= taskFrom) next[TASK_ADDR.toLowerCase()] = taskScan.scannedTo.toString();
-  saveCursor(next);
-  return events;
 }
 
-let inflight: Promise<FeedEvent[]> | null = null;
-/** Shared across every ActivityFeed instance so tabs never double-scan. */
-export function runFeedScan(client: ScanClient): Promise<FeedEvent[]> {
+type Target = { address: `0x${string}`; floor: bigint; abi: typeof STREAM_EVENTS_ABI | typeof TASK_EVENTS_ABI };
+
+/**
+ * Reads blocks for one contract. Direction "down" walks from `start` towards `limit` (newest first), "up"
+ * walks the other way. After each batch of PARALLEL ranges, the contiguous successful part is converted to
+ * events, saved to the cache, covered in the coverage record and emitted to the UI.
+ */
+async function walk(
+  client: ScanClient, t: Target, cov: Coverage, latest: bigint, latestTs: number,
+  dir: "down" | "up", start: bigint, limit: bigint, maxChunks: number, isMain: boolean,
+): Promise<boolean> {
+  const key = t.address.toLowerCase();
+  let cursor = start;
+  let chunks = 0;
+  const fetchRange = (from: bigint, to: bigint) =>
+    (client.getLogs({ address: t.address, events: t.abi as never, fromBlock: from, toBlock: to }) as unknown) as Promise<DecodedLog[]>;
+
+  while (chunks < maxChunks && (dir === "down" ? cursor >= limit : cursor <= limit)) {
+    await whileVisible();
+    const ranges: { from: bigint; to: bigint }[] = [];
+    let c = cursor;
+    for (let k = 0; k < PARALLEL && (dir === "down" ? c >= limit : c <= limit); k++) {
+      if (dir === "down") {
+        const from = c - SPAN + 1n > limit ? c - SPAN + 1n : limit;
+        ranges.push({ from, to: c }); c = from - 1n;
+      } else {
+        const to = c + SPAN - 1n < limit ? c + SPAN - 1n : limit;
+        ranges.push({ from: c, to }); c = to + 1n;
+      }
+    }
+    const results = await Promise.all(ranges.map(r => fetchWithBackoff(fetchRange, r.from, r.to, dir)));
+
+    // Keep only the contiguous successful prefix (in walking order); a shortened range ends the prefix.
+    const ok: { from: bigint; to: bigint; logs: DecodedLog[] }[] = [];
+    for (let k = 0; k < results.length; k++) {
+      const res = results[k];
+      if (!res) break;
+      ok.push({ from: res.from, to: res.to, logs: res.logs });
+      const r = ranges[k];
+      if (res.from !== r.from || res.to !== r.to) break;
+    }
+    if (ok.length === 0) return false; // the RPC keeps failing: stop here, nothing is skipped
+
+    const raws = ok.flatMap(o => toRaws(o.logs));
+    await resolveBlockTimes(client, raws.map(r => r.block));
+    const tsOf = (b: bigint) => blockTimeCache.get(b) ?? latestTs - Number(latest - b) / BLOCKS_PER_SEC * 1000;
+    const events = raws.flatMap(r => { const e = toFeedEvent(r, tsOf); return e ? [e] : []; });
+    saveCachedEvents(events);
+
+    const lo = ok.reduce((m, o) => (o.from < m ? o.from : m), ok[0].from);
+    const hi = ok.reduce((m, o) => (o.to > m ? o.to : m), ok[0].to);
+    const prev = cov[key];
+    cov[key] = prev
+      ? { from: (lo < BigInt(prev.from) ? lo : BigInt(prev.from)).toString(), to: (hi > BigInt(prev.to) ? hi : BigInt(prev.to)).toString() }
+      : { from: lo.toString(), to: hi.toString() };
+    saveCoverage(cov);
+
+    cursor = dir === "down" ? lo - 1n : hi + 1n;
+    chunks += ok.length;
+    const coveredFrom = BigInt(cov[key].from);
+    emit(events, isMain ? {
+      coveredFrom, latest,
+      daysLoaded: Number(latest - coveredFrom) / BLOCKS_PER_SEC / 86_400,
+    } : {});
+  }
+  return true;
+}
+
+async function doScan(client: ScanClient): Promise<void> {
+  emit([], { phase: "recent" });
+  const latest = await client.getBlockNumber();
+  let latestTs = Date.now();
+  try { latestTs = Number((await client.getBlock({ blockNumber: latest })).timestamp) * 1000; } catch { /* use now */ }
+
+  const targets: Target[] = [
+    { address: STREAM_ADDR, floor: STREAM_DEPLOY_BLOCK, abi: STREAM_EVENTS_ABI },
+    { address: TASK_ADDR,   floor: TASK_DEPLOY_BLOCK,   abi: TASK_EVENTS_ABI },
+    ...LEGACY_STREAMS.map(l => ({ address: l.address, floor: l.fromBlock, abi: STREAM_EVENTS_ABI })),
+  ];
+  const floors: Record<string, bigint> = {};
+  for (const t of targets) floors[t.address.toLowerCase()] = t.floor;
+  const cov = loadCoverage(floors);
+
+  // 1. Recent window, newest first (new blocks since the last visit go first, then the recent days).
+  let allOk = true;
+  for (const [i, t] of targets.entries()) {
+    const key = t.address.toLowerCase();
+    const windowStart = latest - RECENT_BLOCKS > t.floor ? latest - RECENT_BLOCKS : t.floor;
+    const c = cov[key];
+    let ok = true;
+    if (!c) {
+      ok = await walk(client, t, cov, latest, latestTs, "down", latest, windowStart, Infinity, i === 0);
+    } else {
+      const to = BigInt(c.to);
+      if (to < latest) ok = await walk(client, t, cov, latest, latestTs, "up", to + 1n, latest, Infinity, i === 0);
+      const from = BigInt(cov[key].from);
+      if (ok && from > windowStart) {
+        ok = await walk(client, t, cov, latest, latestTs, "down", from - 1n, windowStart, Infinity, i === 0);
+      }
+    }
+    if (!ok) { allOk = false; emit([], { phase: "retrying" }); }
+  }
+  if (!allOk) return;
+
+  // 2. Older history, a limited number of ranges per visit, newest first.
+  emit([], { phase: "backfill" });
+  for (const [i, t] of targets.entries()) {
+    const key = t.address.toLowerCase();
+    const from = BigInt(cov[key]?.from ?? latest.toString());
+    if (from > t.floor) {
+      const ok = await walk(client, t, cov, latest, latestTs, "down", from - 1n, t.floor, BACKFILL_CHUNKS, i === 0);
+      if (!ok) { emit([], { phase: "retrying" }); return; }
+    }
+  }
+  const mainFrom = BigInt(cov[STREAM_ADDR.toLowerCase()]?.from ?? latest.toString());
+  emit([], { phase: mainFrom <= STREAM_DEPLOY_BLOCK ? "done" : "backfill" });
+}
+
+let inflight: Promise<void> | null = null;
+/** Shared across every ActivityFeed instance so tabs never double-scan. Results arrive through subscribeScan. */
+export function runFeedScan(client: ScanClient): Promise<void> {
   if (!inflight) {
-    inflight = doScan(client).finally(() => { inflight = null; });
+    inflight = doScan(client).catch(() => { emit([], { phase: "retrying" }); }).finally(() => { inflight = null; });
   }
   return inflight;
 }

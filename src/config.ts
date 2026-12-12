@@ -3,7 +3,7 @@
  * Built with Arc Studio — https://studio.arc.io
  */
 
-import { http, fallback, createConfig } from 'wagmi'
+import { http, fallback, createConfig, createStorage } from 'wagmi'
 import { mainnet } from 'wagmi/chains'
 import { arcTestnet } from 'viem/chains'
 import { defineChain, type Transport } from 'viem'
@@ -100,13 +100,40 @@ const arcMainnetTransport: Transport = ALCHEMY_ARC_URL
 // site domain added to that project's allowlist. Without it, only browser-extension wallets are offered.
 const WC_PROJECT_ID = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID?.trim()
 
-export const config = createConfig(
-  getDefaultConfig({
+/**
+ * Wallet connection state (wagmi + WalletConnect session keys) lives in this storage. Mobile in-app browsers
+ * and private modes can block or wipe localStorage, so fall back to sessionStorage and then memory instead of
+ * throwing, which would otherwise drop the connection every time the user comes back from the wallet app.
+ */
+const memoryStore = new Map<string, string>()
+function pickStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  for (const name of ['localStorage', 'sessionStorage'] as const) {
+    try {
+      const store = window[name]
+      const probe = '__pulserank_probe__'
+      store.setItem(probe, '1')
+      store.removeItem(probe)
+      return store
+    } catch { /* try the next one */ }
+  }
+  return {
+    getItem: key => memoryStore.get(key) ?? null,
+    setItem: (key, value) => { memoryStore.set(key, value) },
+    removeItem: key => { memoryStore.delete(key) },
+  }
+}
+
+// WalletConnect checks that the app metadata matches the page it runs on, so use the real origin
+// (www.pulserank.tech and the vercel.app preview must both be allowed in the Reown dashboard).
+const APP_ORIGIN = typeof window !== 'undefined' ? window.location.origin : 'https://www.pulserank.tech'
+
+export const config = createConfig({
+  ...getDefaultConfig({
     // App metadata — shown in WalletConnect modal and mobile wallet popups
     appName:        'PulseRank',
     appDescription: 'Autonomous AI agent monitoring and escrow protocol on Arc Mainnet.',
-    appUrl:         'https://www.pulserank.tech',
-    appIcon:        'https://www.pulserank.tech/logo.svg',
+    appUrl:         APP_ORIGIN,
+    appIcon:        `${APP_ORIGIN}/logo.svg`,
     walletConnectProjectId: WC_PROJECT_ID || 'pulserank', // 'pulserank' is only a placeholder: WalletConnect stays off without a real ID
 
     chains: [arcMainnet, arcTestnet, mainnet],
@@ -118,4 +145,5 @@ export const config = createConfig(
       [mainnet.id]:    http(),
     },
   }),
-)
+  storage: createStorage({ storage: pickStorage() }),
+})

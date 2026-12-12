@@ -1,0 +1,25 @@
+{
+  "network": "local-test",
+  "chainId": 5042002,
+  "createdAt": "2026-12-12T11:01:57.212Z",
+  "deployer": "0x542Bd92C326fC67B169184Fc7f4EDC069855E423",
+  "params": {
+    "upgradeDelay": "172800"
+  },
+  "addresses": {
+    "PulseCardRegistryImpl": "0x7c7363594ddd52a7ecde9d08f4b888073e39c6fc",
+    "PulseCardRegistryProxy": "0xdea5a86caf30b4e3c1c48a78e17d5c1fcdd7ee44",
+    "PulseReceiptRegistryImpl": "0xd4d1e344fab10049f278965a3354141e446965f0",
+    "PulseReceiptRegistryProxy": "0x9398ccc744d75934583192814e580cf7ccb861f2"
+  },
+  "txs": {
+    "PulseCardRegistryImpl": "0xfbf1f9137b0cb34ee14a2bbb9bf13136b11a5f61ddd3c129589c16878c43b216",
+    "PulseCardRegistryProxy": "0xde02e92054a3154636a5fc8badbfdd82152a5c233d4981bff9c070b0f647d936",
+    "PulseReceiptRegistryImpl": "0x53fcba5dcabcec119a28f2442ce027d9ec2612c92e0c68f188c42bba75c56bb9",
+    "PulseReceiptRegistryProxy": "0xcd3e9ad05e4e76ead3fee80d55ea407bc2c2673b91edd8c6f3b47c16bbf818fd"
+  },
+  "wired": {
+    "PulseCardRegistry.schema": "0x6e0a9ded7f13d6b266428812b69db2d7d44448bdbd85cc37234e03674c11b875",
+    "PulseReceiptRegistry.schema": "0x0986e9213c00a8e9ec3b2e00be3c211998916997cc4fd36f738a33c1a7d00731"
+  }
+}

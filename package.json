@@ -17,7 +17,11 @@
     "contracts:test": "forge test",
     "deploy:patch": "bun run ./scripts/deploy-pulse-mainnet.ts",
     "owner-ops": "bun run scripts/owner-ops.ts",
-    "runner:setup": "bun run scripts/runner-setup.ts"
+    "runner:setup": "bun run scripts/runner-setup.ts",
+    "sentinel": "bun run scripts/sentinel.ts",
+    "owner-ops:circle": "bun run scripts/owner-ops-circle.ts",
+    "deploy:v3": "bun run scripts/deploy-v3-circle.ts",
+    "deploy:records": "bun run scripts/deploy-records-circle.ts"
   },
   "dependencies": {
     "@circle-fin/adapter-viem-v2": "^1.18.0",
@@ -28,12 +32,15 @@
     "@circle-fin/user-controlled-wallets": "^10.8.0",
     "@circle-fin/w3s-pw-web-sdk": "^1.1.11",
     "@openzeppelin/contracts": "5.1.0",
+    "@openzeppelin/contracts-upgradeable": "5.1.0",
     "@tanstack/react-query": "^5.62.7",
     "@web3icons/react": "^4.0.0",
     "clsx": "^2.1.1",
     "connectkit": "^1.9.2",
     "framer-motion": "^11.15.0",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.468.0",
+    "qrcode": "1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^3.10.1",
@@ -47,6 +54,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

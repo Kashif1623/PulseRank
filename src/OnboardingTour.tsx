@@ -70,15 +70,31 @@ interface Props {
   onClose?: () => void;
 }
 
+/**
+ * Mobile in-app browsers and private modes can throw or wipe localStorage when the user switches to a wallet app
+ * and back. Read and write every available store (localStorage, sessionStorage, a cookie) and never throw.
+ */
+function hasOnboarded(): boolean {
+  try { if (localStorage.getItem(LS_KEY)) return true; } catch { /* blocked */ }
+  try { if (sessionStorage.getItem(LS_KEY)) return true; } catch { /* blocked */ }
+  try { if (document.cookie.split("; ").some(c => c.startsWith(`${LS_KEY}=`))) return true; } catch { /* blocked */ }
+  return false;
+}
+function markOnboarded() {
+  try { localStorage.setItem(LS_KEY, "true"); } catch { /* blocked */ }
+  try { sessionStorage.setItem(LS_KEY, "true"); } catch { /* blocked */ }
+  try { document.cookie = `${LS_KEY}=true; max-age=31536000; path=/; SameSite=Lax`; } catch { /* blocked */ }
+}
+
 export function OnboardingTour({ forceOpen = false, onClose }: Props) {
   const [step, setStep] = useState(0);
   // Own the open state: forced opens (the Tour button remounts this component via `key`)
   // and first-time visitors start open; every dismiss path flips it to false immediately.
-  const [isOpen, setIsOpen] = useState(() => forceOpen || !localStorage.getItem(LS_KEY));
+  const [isOpen, setIsOpen] = useState(() => forceOpen || !hasOnboarded());
 
   const close = useCallback(() => {
     setIsOpen(false);
-    try { localStorage.setItem(LS_KEY, "true"); } catch { /* storage unavailable */ }
+    markOnboarded();
     onClose?.();
   }, [onClose]);
 

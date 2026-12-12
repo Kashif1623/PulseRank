@@ -9,6 +9,9 @@
  *   bun run owner-ops transfer-ownership 0xNewOwner --yes   (step 1, run by the current owner)
  *   bun run owner-ops accept-ownership --yes                (step 2, run by the NEW owner's key)
  *
+ * NOTE: this script signs with a raw private key. The live PulseRank contracts are owned by a Circle developer-controlled
+ * wallet, so use scripts/owner-ops-circle.ts for them. This one is for an owner key you hold yourself.
+ *
  * Write commands print what they would do and stop unless --yes is given. Each one is simulated first.
  *
  * Environment (read from .env by bun, never printed):

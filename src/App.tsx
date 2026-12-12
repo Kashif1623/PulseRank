@@ -11,10 +11,11 @@ import { ConnectKitButton } from "connectkit";
 import { Toaster, toast } from "sonner";
 import {
   Trophy, Zap, User, Globe, ChevronDown,
-  ExternalLink, TrendingUp, Clock, Shield, Activity, Wallet, Loader2, BookOpen,
+  ExternalLink, TrendingUp, Clock, Shield, Activity, Wallet, Loader2, BookOpen, QrCode,
 } from "lucide-react";
 import contractsJson from "./contracts.json";
 import { StreamCard, type StreamData } from "./StreamCard";
+const AgentCardPanel = lazy(() => import("./AgentCardPanel").then(m => ({ default: m.AgentCardPanel })));
 const DocsPanel = lazy(() => import("./Docs").then(m => ({ default: m.DocsPanel })));
 import { AiInspector } from "./AiInspector";
 import { ActivityFeed, type FeedEvent, type ActivityFeedHandle } from "./ActivityFeed";
@@ -127,7 +128,7 @@ const STREAM_GET_ABI = [
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-type Tab  = "leaderboard" | "funder" | "agent" | "docs";
+type Tab  = "leaderboard" | "funder" | "agent" | "card" | "docs";
 type Lang = "EN" | "ZH" | "ES";
 
 interface AgentRow {
@@ -173,11 +174,12 @@ const TIER_BG: Record<string, string> = {
   Bronze: "rgba(251,146,60,0.12)",
 };
 
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: "leaderboard", label: "Leaderboard", icon: <Trophy   size={13} /> },
-  { id: "funder",      label: "Funder",      icon: <Zap      size={13} /> },
-  { id: "agent",       label: "Agent",       icon: <User     size={13} /> },
-  { id: "docs",        label: "Docs",        icon: <BookOpen size={13} /> },
+const TABS: { id: Tab; label: string; short: string; icon: React.ReactNode }[] = [
+  { id: "leaderboard", label: "Leaderboard", short: "Ranks", icon: <Trophy   size={13} /> },
+  { id: "funder",      label: "Funder", short: "Funder",      icon: <Zap      size={13} /> },
+  { id: "agent",       label: "Agent", short: "Agent",       icon: <User     size={13} /> },
+  { id: "card",        label: "Agent Card", short: "Card",  icon: <QrCode   size={13} /> },
+  { id: "docs",        label: "Docs", short: "Docs",        icon: <BookOpen size={13} /> },
 ];
 
 // ── Agent alive/dead status badge ─────────────────────────────────────────────
@@ -355,6 +357,34 @@ function TabBar({ active, setActive }: { active: Tab; setActive: (t: Tab) => voi
   );
 }
 
+// ── Phone bottom navigation ───────────────────────────────────────────────────
+// On phones the five tabs do not fit in the header (they overflowed at 360 px), so they live in a fixed
+// bottom bar with 56 px touch targets. From the `sm` breakpoint up the header tab bar is used instead.
+function BottomNav({ active, setActive }: { active: Tab; setActive: (t: Tab) => void }) {
+  return (
+    <nav aria-label="Main" className="sm:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5"
+         style={{ background: T.headerBg, borderTop: `1px solid ${T.border}`,
+                  backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)",
+                  paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {TABS.map(t => {
+        const on = active === t.id;
+        return (
+          <button key={t.id} onClick={() => { setActive(t.id); window.scrollTo({ top: 0 }); }}
+            aria-current={on ? "page" : undefined}
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[10px] font-semibold transition-colors"
+            style={{ color: on ? T.accent : T.subtle }}>
+            <span className="flex items-center justify-center rounded-full px-3 py-1 transition-colors"
+                  style={on ? { background: "rgba(14,165,233,0.14)" } : undefined}>
+              {t.icon}
+            </span>
+            <span>{t.short}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 // ── Shared input style ─────────────────────────────────────────────────────────
 
 const inputStyle: React.CSSProperties = {
@@ -377,7 +407,8 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
   });
   const handleEvent = useCallback((ev: FeedEvent) => {
     setFeedEvents(prev => {
-      if (prev.some(e => e.id === ev.id)) return prev;
+      // Same id, or the same on-chain moment already known from another source (contract state vs log scan).
+      if (prev.some(e => e.id === ev.id || (e.label === ev.label && Math.abs(e.ts - ev.ts) < 2_000))) return prev;
       return [ev, ...prev].slice(0, 300);
     });
   }, []);
@@ -590,6 +621,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
       </div>
 
       {/* Activity chart */}
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
       <div className="glass rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-2 mb-3">
           <TrendingUp size={13} style={{ color: T.accent }} />
@@ -613,6 +645,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
           </span>
         </div>
         <ActivityFeed ref={feedRef} onEvent={handleEvent} />
+      </div>
       </div>
 
       {/* The connected wallet's own streams */}
@@ -1280,7 +1313,7 @@ function ContractBar() {
 // ── Root App ───────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [tab,       setTab]      = useState<Tab>("leaderboard");
+  const [tab,       setTab]      = useState<Tab>(() => (/^#\/a\//.test(window.location.hash) ? "card" : "leaderboard"));
   const [lang,      setLang]     = useState<Lang>("EN");
   const [splash,    setSplash]   = useState(true);
   const [tourOpen,  setTourOpen] = useState(false);
@@ -1298,11 +1331,18 @@ export default function App() {
     return () => clearTimeout(t);
   }, []);
 
+  // Scanning an Agent Card QR opens a #/a/<card> link: show the Agent Card tab.
+  useEffect(() => {
+    const onHash = () => { if (/^#\/a\//.test(window.location.hash)) setTab("card"); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   // The AI assistant's action buttons ("Open Agent tab") switch tabs through this event.
   useEffect(() => {
     const onNavigate = (e: Event) => {
       const t = (e as CustomEvent<string>).detail;
-      if (t === "leaderboard" || t === "funder" || t === "agent" || t === "docs") setTab(t);
+      if (t === "leaderboard" || t === "funder" || t === "agent" || t === "card" || t === "docs") setTab(t);
     };
     window.addEventListener("pulserank:navigate", onNavigate);
     return () => window.removeEventListener("pulserank:navigate", onNavigate);
@@ -1322,7 +1362,7 @@ export default function App() {
           WebkitBackdropFilter: "blur(20px)",
           boxShadow: "0 1px 12px rgba(14,165,233,0.08)",
         }}>
-          <div className="flex items-center justify-between gap-2 px-4 py-2.5 max-w-4xl mx-auto w-full">
+          <div className={`flex items-center justify-between gap-2 px-4 py-2.5 mx-auto w-full ${tab === "leaderboard" ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"}`}>
             <PulseLogo />
             <div className="flex items-center gap-2 shrink-0">
               <TourButton onStart={() => { setTourKey(k => k + 1); setTourOpen(true); }} />
@@ -1342,21 +1382,24 @@ export default function App() {
               </ConnectKitButton.Custom>
             </div>
           </div>
-          <div className="flex items-center justify-center px-4 pb-2.5 max-w-4xl mx-auto w-full">
+          <div className={`hidden sm:flex items-center justify-center px-4 pb-2.5 mx-auto w-full ${tab === "leaderboard" ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"}`}>
             <TabBar active={tab} setActive={setTab} />
           </div>
         </header>
 
         <StreamAgainContext.Provider value={handleStreamAgain}>
-          <main className="flex-1 px-4 py-5 max-w-4xl mx-auto w-full">
+          <main className={`flex-1 px-4 pt-5 pb-28 sm:pb-5 mx-auto w-full ${tab === "leaderboard" ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"}`}>
             {tab === "leaderboard" && <LeaderboardPanel setTab={setTab} />}
             {tab === "funder"      && <FunderPanel key={prefill?.nonce ?? 0} prefill={prefill?.data} />}
             {tab === "agent"       && <AgentPanel />}
+            {tab === "card"        && <Suspense fallback={null}><AgentCardPanel /></Suspense>}
             {tab === "docs"        && <Suspense fallback={null}><DocsPanel /></Suspense>}
           </main>
         </StreamAgainContext.Provider>
 
         <ContractBar />
+
+        <BottomNav active={tab} setActive={setTab} />
 
         <Suspense fallback={null}><AiWidget /></Suspense>
 

@@ -76,3 +76,26 @@ body {
     0 1px  6px rgba(0, 0, 0, 0.05),
     inset 0 1px 0 rgba(255, 255, 255, 1.00);
 }
+
+
+/* ── Mobile wallet modal ──────────────────────────────────────────────────── */
+/* While the connect modal is open, hide the floating widgets that sit bottom-right so they cannot overlap
+   the bottom sheet (AppResume sets `ck-open` on <body>). */
+body.ck-open .studio-watermark,
+body.ck-open [data-ai-fab] { display: none !important; }
+
+/* Respect the phone's safe areas and dynamic toolbar so the page and modal are never cut off. */
+@supports (padding: max(0px)) {
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+}
+html { -webkit-text-size-adjust: 100%; }
+
+
+/* Phones: keep the Studio badge clear of the fixed bottom tab bar (see BottomNav in App.tsx). */
+@media (max-width: 639px) {
+  .studio-watermark {
+    right: auto !important;
+    left: 12px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+  }
+}

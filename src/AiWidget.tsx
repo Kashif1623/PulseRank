@@ -363,7 +363,8 @@ export function AiWidget() {
   }, []);
 
   const defaultRight  = 20;
-  const defaultBottom = 96; // above "Built with Arc Studio" badge (~bottom-24)
+  // Above the "Built with Arc Studio" badge, and on phones also above the fixed bottom tab bar (56 px + safe area).
+  const defaultBottom = typeof window !== "undefined" && window.innerWidth < 640 ? 148 : 96;
 
   return (
     <>
@@ -374,6 +375,7 @@ export function AiWidget() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onClick={() => setOpen(o => !o)}
+        data-ai-fab
         className="fixed w-14 h-14 rounded-full shadow-2xl flex items-center justify-center select-none"
         style={{
           right:     defaultRight - pos.x,
