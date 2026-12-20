@@ -1,0 +1,19 @@
+{
+  "network": "Base Sepolia",
+  "chainId": 84532,
+  "deployedAt": "2026-12-20",
+  "note": "Rehearsal of PulseRank V3 with R6 by a throwaway deployer key. Admin delay 60 s, payout delay 60 s. Circle test USDC. Not for production; mainnet needs an independent audit and a multisig owner.",
+  "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "owner": "0xC94B4286C94a80344d7eb9ae26f512B34566B2a9",
+  "contracts": {
+    "PulseStreamLogic": "0x0b90c48e10868aff025125b1c41a9295803fc469",
+    "PulseRegistryV3": "0x25d07449b5c460b5c9290aa1266f5f7b141f7f43",
+    "PulseVerifierRegistry": "0x2a660da73c3b64c71124bde16cd903fad1eac042",
+    "PulseTaskV3": "0x2cf036556df123fb895d8710129007fdb892d634",
+    "PulseScoreV3": "0xcde0e4ea1a09bf7de692577a3e5897558962a2ec",
+    "PulsePolicy": "0x8e2350dd415e490a64b24daec7fc4fe292dd169d",
+    "PulseModuleRegistry": "0xca30e37cca45781110bb5a4f05eba0566e83657a",
+    "PulseStreamV3": "0x5289b8942fd8981fc85a6e56f09a1972307daf5c",
+    "PulseOnboardingRouter": "0x63d2d57a592b7a1d0c01bfc5cd3e41b2c6a37d13"
+  }
+}

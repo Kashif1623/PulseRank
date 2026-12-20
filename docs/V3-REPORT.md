@@ -49,7 +49,7 @@ Verification of this update:
 - Size: PulseStreamV3 runtime 23,892 bytes of 24,576 (684 bytes left), PulseStreamViews 10,692 bytes.
 - Slither (final code): no High. In V3 and records: Medium groups unchanged (reentrancy-no-eth on `nonReentrant` entry points, zero-initialised locals, discarded tuple fields, one guard flag), plus Low and Informational. Read by hand, not proven.
 - Reviews: round 1 found real issues, all fixed (pause blocking public settlement, heartbeat farming after the end, operator bypass of the self-funding rule, status hidden behind proposal spam, count saturation, test scripts accepting Base mainnet, smoke test not proving public settlement). Round 2: the rule-corpus review had no findings; the functional review found three more (an override that could bypass the testnet allowlist, a misleading merge rule, a race in the smoke test), all fixed.
-- Rehearsal: the full deploy, finalize, verify and smoke test ran on a local non-Arc chain (gas in ETH, mock 6-decimal USDC): 10 of 10 checks pass, including a settle from a third wallet. It has not yet been run on Base Sepolia or Arc Testnet with this version.
+- Rehearsal: the full deploy, finalize, verify and smoke test ran on a local non-Arc chain (gas in ETH, mock 6-decimal USDC): 10 of 10 checks pass, including a settle from a third wallet. It has not yet been run on Arc Testnet with this version (see Base Sepolia below).
 - Scripts refuse any chain that is not a local or known testnet chain (Base mainnet 8453 and Arc mainnet are refused, with no override).
 
 Known limits and decisions (not fixed on purpose):
@@ -60,3 +60,11 @@ Known limits and decisions (not fixed on purpose):
 - The independent audit and the multisig owner are still open. Mainnet is deployed by the owner only.
 
 App: `src/v3/` reads the agent status from the chain (read-only) and appears in the Agent Card tab only when `VITE_V3_STREAM_ADDRESS` is set.
+
+## Base Sepolia rehearsal (20 Dec 2026)
+
+The same V3 + R6 code was deployed to **Base Sepolia (chain 84532)** with a throwaway key, Circle's test USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (checked on chain: symbol USDC, 6 decimals), admin delay 60 s. Addresses are in `contracts/deployments/v3-base-sepolia.json`.
+- Deploy, finalize and the on-chain `verify` all pass (wiring, owners, penalty 0, bond 0, policy allows 60 s streams, USDC has 6 decimals, status views linked, initial-heartbeat marker, module slots).
+- Smoke test 10 of 10: agent registered, a funder-only proposal recorded no heartbeat, the agent's accept recorded one initial heartbeat with no score point, the status view reported Alive with 1 running stream, the finished 60 s stream was not timed out, a third wallet settled it, payouts added up (agent 0.199999 + funder 0.000001 = 0.200000 USDC), no score loss, and both claims paid out.
+- Total gas was well under 0.001 ETH at about 0.006 gwei.
+- This is a rehearsal only. Base mainnet needs: an independent audit, a multisig owner, production delays (2 days), the mainnet Circle USDC address checked on chain, and a deploy signed by the owner outside Arc Studio. The issuer can pause or blocklist Circle USDC on Base.
