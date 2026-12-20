@@ -96,12 +96,17 @@ contract PulseV3EconomicsTest is PulseV3Base {
         assertEq(stream.settlementReceiptOf(sid).penalty, n.penalty);
     }
 
+    /// @dev R6 (intended difference from v2.3): a fully accrued stream cannot be timed out any more, so there is
+    ///      no keeper penalty path and no score loss; anyone may settle it and the agent receives everything.
     function test_Penalty_FullyEarnedStreamHasNothingToPenalise() public {
         _setPolicy(_newPolicy(1000, 5000, 0, 0, 0));
         uint256 sid = _active(BIG, DURATION);
         vm.warp(block.timestamp + DURATION + 1 days); // agent never heartbeats; stream fully accrued
         vm.prank(keeper);
+        vm.expectRevert(PulseStreamV3.StreamNotTimedOut.selector);
         stream.cancelTimedOutStream(sid);
+        vm.prank(keeper); // anyone may settle a fully elapsed stream
+        stream.settleStream(sid);
         assertEq(_pend(keeper), 0);
         assertApproxEqAbs(_pend(agent), BIG, 1);
         assertEq(_pend(agent) + _pend(funder), BIG);
@@ -307,14 +312,14 @@ contract PulseV3EconomicsTest is PulseV3Base {
         extra = bound(extra, 0, 3 days);
         _setPolicy(_newPolicy(penBps, bountyBps, fee, bondMin, 0));
         if (withTreasury) _setTreasury(treasuryAddr);
-        uint256 sid = _active(total, DURATION);
+        uint256 sid = _active(total, LONG_DURATION); // R6: must still be running when it times out
         vm.warp(block.timestamp + TIMEOUT_DELTA + extra);
         vm.prank(keeper);
         stream.cancelTimedOutStream(sid);
 
         uint256 sum = _pend(agent) + _pend(funder) + _pend(keeper) + _pend(treasuryAddr);
         assertEq(sum, total + bondMin);
-        assertGe(_pend(agent), _earned(total, DURATION, TIMEOUT_DELTA + extra)); // agent never below earned
+        assertGe(_pend(agent), _earned(total, LONG_DURATION, TIMEOUT_DELTA + extra)); // agent never below earned
         assertEq(stream.totalBondEscrow(), 0);
         assertEq(stream.totalLivenessEscrow(), 0);
         if (!withTreasury) assertEq(_pend(treasuryAddr), 0);

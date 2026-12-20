@@ -386,6 +386,10 @@ interface IScoreV2Legacy {
 /// @notice Additional read surface used by PulseStreamViews; IStreamV3 stays source-compatible.
 /// @dev Address-valued dependency getters have the same ABI as contract-typed getters.
 interface IPulseStreamReadV3 is IStreamV3 {
+    /// @notice Number of streams ever created for an agent.
+    function agentStreamCount(uint256 agentId) external view returns (uint256);
+    /// @notice Stream id at a position of the agent's append-only stream list (oldest first).
+    function agentStreams(uint256 agentId, uint256 index) external view returns (uint256);
     /// @notice Timelocked module registry used for current-slot aliases.
     function modules() external view returns (address);
     /// @notice Escrow token address.

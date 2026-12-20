@@ -31,10 +31,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { createInterface } from "readline/promises";
 import {
-  createPublicClient, encodeFunctionData, http, isAddress, keccak256, parseAbi, toBytes, type Hex,
+  createPublicClient, encodeFunctionData, formatEther, http, isAddress, keccak256, parseAbi, toBytes, type Hex,
 } from "viem";
 import {
-  CircleSender, LocalSender, MAINNET_CHAIN_ID, MAINNET_RPC, ROOT, chainFor, linkedBytecode, loadArtifact, project,
+  ARC_CHAIN_IDS, CircleSender, LocalSender, MAINNET_CHAIN_ID, assertTestChain, MAINNET_RPC, ROOT, chainFor, linkedBytecode, loadArtifact, project,
   type Sender,
 } from "./circle-common";
 
@@ -64,7 +64,13 @@ if (!ALLOW_SHORT && (ADMIN_DELAY < 86_400n || PAYOUT_DELAY < 86_400n)) {
 
 // ── suite definition ─────────────────────────────────────────────────────────
 
-const USDC = project.usdc as Hex;
+// A rehearsal on another chain (for example Base Sepolia) must name that chain's USDC explicitly.
+const USDC_OVERRIDE = opt("usdc");
+if (USDC_OVERRIDE !== undefined) {
+  if (!LOCAL) throw new Error("--usdc is only for --local-test rehearsals on other chains; mainnet uses the project's Arc USDC.");
+  if (!isAddress(USDC_OVERRIDE)) throw new Error("--usdc must be a 0x address.");
+}
+const USDC = (USDC_OVERRIDE ?? project.usdc) as Hex;
 /** Existing PulseScoreV2, used as the starting reputation for agents that already have a score. Zero on rehearsals. */
 const SCORE_V2: Hex = LOCAL ? "0x0000000000000000000000000000000000000000" : (project.contracts.PulseScoreV2.address as Hex);
 
@@ -89,7 +95,7 @@ interface State {
 function loadState(deployer: string, chainId: number): State {
   if (existsSync(STATE_PATH)) return JSON.parse(readFileSync(STATE_PATH, "utf8")) as State;
   return {
-    network: LOCAL ? "local-test" : "Arc Mainnet", chainId, createdAt: new Date().toISOString(), deployer,
+    network: LOCAL ? `rehearsal-chain-${chainId}` : "Arc Mainnet", chainId, createdAt: new Date().toISOString(), deployer,
     params: { usdc: USDC, scoreV2: SCORE_V2, adminDelay: ADMIN_DELAY.toString(), payoutDelay: PAYOUT_DELAY.toString() },
     addresses: {}, txs: {}, wired: {},
   };
@@ -162,7 +168,7 @@ async function main() {
   const probe = createPublicClient({ transport: http(RPC) });
   const chainId = await probe.getChainId();
   if (!LOCAL && chainId !== MAINNET_CHAIN_ID) throw new Error(`RPC reports chain ${chainId}, expected ${MAINNET_CHAIN_ID}.`);
-  if (LOCAL && chainId === MAINNET_CHAIN_ID) throw new Error("--local-test refuses to run on Arc Mainnet.");
+  if (LOCAL) assertTestChain(chainId);
   const pub = createPublicClient({ chain: chainFor(chainId, RPC), transport: http(RPC) });
 
   const deployerExpected = project.deployer;
@@ -225,12 +231,40 @@ async function main() {
     const policyAddr = addr("PulsePolicy");
     if (policyAddr && (await hasCode(policyAddr))) {
       const p = (await pub.readContract({ address: policyAddr, abi: policyAbi, functionName: "getPolicy", args: [1n] })) as {
-        penaltyBps: number; keeperFixedFee: bigint; bondMinAmount: bigint; bondBps: number; minStreamAmount: bigint;
+        penaltyBps: number; keeperFixedFee: bigint; bondMinAmount: bigint; bondBps: number; minStreamAmount: bigint; minDuration: bigint;
       };
       add("policy 1 penalty 0", p.penaltyBps === 0 && p.keeperFixedFee === 0n, `penaltyBps ${p.penaltyBps}, fixedFee ${p.keeperFixedFee}`);
       add("policy 1 bond 0", p.bondMinAmount === 0n && p.bondBps === 0, `bondMin ${p.bondMinAmount}, bondBps ${p.bondBps}`);
       add("policy 1 min amount 0.20 USDC", p.minStreamAmount === 200_000n, `${p.minStreamAmount}`);
+      // R6: very short streams (for example 60 s) must be allowed, because they now record an initial heartbeat.
+      add("policy 1 allows 60 s streams", p.minDuration <= 60n, `minDuration ${p.minDuration} s`);
     }
+    // The token must really have 6 decimals (Arc USDC and Circle USDC on Base both do).
+    try {
+      const dec = await pub.readContract({ address: USDC, abi: parseAbi(["function decimals() view returns (uint8)"]), functionName: "decimals" });
+      add("USDC has 6 decimals", Number(dec) === 6, `decimals ${dec} at ${USDC}`);
+    } catch { add("USDC has 6 decimals", false, `no decimals() at ${USDC}`); }
+    // R6: the read-only companion must be linked to the core and report the initial-heartbeat marker.
+    const streamAddr = addr("PulseStreamV3");
+    const sv = streamAddr
+      ? await pub.readContract({ address: streamAddr, abi: parseAbi(["function streamViews() view returns (address)"]), functionName: "streamViews" }).catch(() => undefined)
+      : undefined;
+    if (sv) {
+      const viewsAbi = parseAbi([
+        "function core() view returns (address)", "function initialHeartbeatMarker() pure returns (bytes32)",
+        "function agentStreamCount(uint256) view returns (uint256)",
+      ]);
+      const marker = keccak256(toBytes("pulserank.heartbeat.initial"));
+      try {
+        const [c, m] = await Promise.all([
+          pub.readContract({ address: sv, abi: viewsAbi, functionName: "core" }),
+          pub.readContract({ address: sv, abi: viewsAbi, functionName: "initialHeartbeatMarker" }),
+        ]);
+        await pub.readContract({ address: sv, abi: viewsAbi, functionName: "agentStreamCount", args: [0n] });
+        add("R6 views linked to core", eq(c, addr("PulseStreamV3")), `core ${c}`);
+        add("R6 initial heartbeat marker", (m as string).toLowerCase() === marker.toLowerCase(), `${m}`);
+      } catch { add("R6 views", false, "agent status views are not callable"); }
+    } else add("R6 views", false, "stream has no streamViews()");
     const modAddr = addr("PulseModuleRegistry");
     if (modAddr && (await hasCode(modAddr))) {
       for (const [label, slot, target] of [["SCORE", SLOT_SCORE, addr("PulseScoreV3")], ["TASK", SLOT_TASK, addr("PulseTaskV3")]] as const) {
@@ -251,8 +285,15 @@ async function main() {
 
   planLines();
   const bal = await pub.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [owner] }).catch(() => 0n);
-  console.log(`  signer USDC (also gas on Arc): ${(Number(bal) / 1e6).toFixed(6)}`);
-  if (bal === 0n && CONFIRM) throw new Error("The signer has no USDC for gas.");
+  if (ARC_CHAIN_IDS.includes(chainId)) {
+    console.log(`  signer USDC (also gas on Arc): ${(Number(bal) / 1e6).toFixed(6)}`);
+    if (bal === 0n && CONFIRM) throw new Error("The signer has no USDC for gas.");
+  } else {
+    // Other EVM chains (for example Base) pay gas in ETH, which is a different asset from USDC.
+    const eth = await pub.getBalance({ address: owner });
+    console.log(`  signer gas balance (native ETH): ${formatEther(eth)}    USDC: ${(Number(bal) / 1e6).toFixed(6)}`);
+    if (eth === 0n && CONFIRM) throw new Error("The signer has no native ETH for gas on this chain.");
+  }
 
   if (command === "deploy") {
     if (!(await confirmTyped("DEPLOY V3"))) return;

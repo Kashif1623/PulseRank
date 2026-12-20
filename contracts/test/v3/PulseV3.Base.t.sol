@@ -79,6 +79,9 @@ abstract contract PulseV3Base is Test {
     uint256 internal constant TIMEOUT_DELTA = HB_INTERVAL + GRACE + 1;
     uint256 internal constant TOTAL = 1_000_000; // 1 USDC
     uint64 internal constant DURATION = 3_600;
+    /// @dev R6: the heartbeat clock stops when a stream's duration has elapsed, so tests that expect a
+    ///      timeout far after activation need a stream that is still running at that time.
+    uint64 internal constant LONG_DURATION = 30 days;
 
     bytes32 internal constant SCORE_SLOT = keccak256("SCORE");
     bytes32 internal constant TASK_SLOT = keccak256("TASK");

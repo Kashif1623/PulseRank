@@ -112,6 +112,7 @@ Optional variables (all public except where noted):
 | Variable | Purpose |
 |---|---|
 | `VITE_ALCHEMY_ARC_MAINNET_URL` or `VITE_ALCHEMY_API_KEY` | Alchemy as the primary RPC. The public Arc endpoint stays as the automatic fallback. Restrict the key to your domains in the Alchemy dashboard, because it is visible in the built site. |
+| `VITE_V3_STREAM_ADDRESS`, `VITE_V3_CHAIN_ID` | Optional. The deployed PulseStreamV3 and its chain (default 5042). When the address is set, the Agent Card tab shows an agent's live heartbeat status read from that contract; without it nothing about V3 is loaded. |
 | `VITE_WALLETCONNECT_PROJECT_ID` | Free project ID from https://cloud.reown.com. Turns on mobile wallets (WalletConnect, QR code). Add your site's domain to that project's allowlist. Without it only browser-extension wallets are offered. |
 | `AGENT_PRIVATE_KEY` | Used only by the heartbeat runner script. Never `VITE_`-prefixed, never committed. Use a dedicated agent wallet holding a small amount of USDC for gas. |
 | `OWNER_PRIVATE_KEY` | Used only by `owner-ops` for treasury and ownership changes. Never `VITE_`-prefixed, never committed. |

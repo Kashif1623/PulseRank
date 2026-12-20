@@ -369,12 +369,12 @@ contract PulseV3ParitySettleTest is PulseV3Base {
     function testFuzz_Timeout_Conservation(uint256 total, uint256 extra) public {
         total = bound(total, 200_000, 500_000_000);
         extra = bound(extra, 0, 3 days);
-        uint256 sid = _active(total, DURATION);
+        uint256 sid = _active(total, LONG_DURATION); // R6: must still be running when it times out
         vm.warp(block.timestamp + TIMEOUT_DELTA + extra);
         stream.cancelTimedOutStream(sid);
         assertEq(_pend(agent) + _pend(funder), total);
         assertEq(_pend(keeper), 0);
-        assertEq(_pend(agent), _earned(total, DURATION, TIMEOUT_DELTA + extra));
+        assertEq(_pend(agent), _earned(total, LONG_DURATION, TIMEOUT_DELTA + extra));
     }
 
     function testFuzz_Settle_Conservation(uint256 total, uint256 elapsed) public {
@@ -487,7 +487,11 @@ contract PulseV3ParitySettleTest is PulseV3Base {
     // ── three heartbeat modes ────────────────────────────────────────────────
 
     function _modeStream(uint8 mode) internal returns (uint256 sid) {
-        StreamParams memory p = _p(TOTAL, DURATION);
+        return _modeStreamFor(mode, DURATION);
+    }
+
+    function _modeStreamFor(uint8 mode, uint64 dur) internal returns (uint256 sid) {
+        StreamParams memory p = _p(TOTAL, dur);
         p.mode = mode;
         vm.prank(funder);
         sid = stream.proposeStream(p);
@@ -511,7 +515,7 @@ contract PulseV3ParitySettleTest is PulseV3Base {
         uint256[3] memory hb = [uint256(300), 1800, 3600];
         uint256[3] memory gr = [uint256(600), 1800, 7200];
         for (uint8 m = 1; m <= 3; ++m) {
-            uint256 sid = _modeStream(m);
+            uint256 sid = _modeStreamFor(m, LONG_DURATION); // R6: timeout only applies while the stream runs
             uint256 t0 = block.timestamp;
             vm.warp(t0 + hb[m - 1] - 1);
             vm.prank(agent);

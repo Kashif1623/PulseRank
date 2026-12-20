@@ -55,10 +55,31 @@ export interface ProjectContracts {
 }
 export const project = JSON.parse(readFileSync(resolve(ROOT, "src/contracts.json"), "utf8")) as ProjectContracts;
 
+/** Arc mainnet and Arc testnet: the native gas asset is USDC (18 decimals natively, 6 as the ERC-20). */
+export const ARC_CHAIN_IDS: readonly number[] = [MAINNET_CHAIN_ID, 5042002];
+
+/**
+ * Chains where throwaway-key tooling (--local-test, the smoke test) may run: local dev chains and well-known
+ * testnets only. Every other chain, including Base mainnet (8453) and Arc mainnet, is refused with no override.
+ * To support another testnet, add its verified chain id to this list in code.
+ */
+export const TEST_CHAIN_IDS: readonly number[] = [31337, 1337, 5042002, 84532, 11155111, 421614, 11155420];
+
+export function assertTestChain(chainId: number): void {
+  if (chainId === MAINNET_CHAIN_ID) throw new Error("Refusing Arc Mainnet: throwaway-key tooling is for testnets only.");
+  if (TEST_CHAIN_IDS.includes(chainId)) return;
+  throw new Error(
+    `Refusing chain ${chainId}: it is not a known testnet or local chain (${TEST_CHAIN_IDS.join(", ")}). `
+    + "Throwaway keys must never touch a production chain such as Base mainnet (8453).",
+  );
+}
+
 export function chainFor(id: number, rpc: string) {
+  const arc = ARC_CHAIN_IDS.includes(id);
   return defineChain({
-    id, name: id === MAINNET_CHAIN_ID ? "Arc" : `Arc-${id}`,
-    nativeCurrency: { name: "USD Coin", symbol: "USDC", decimals: 18 },
+    id, name: id === MAINNET_CHAIN_ID ? "Arc" : arc ? `Arc-${id}` : `chain-${id}`,
+    // Other EVM chains (for example Base) pay gas in ETH, never in USDC.
+    nativeCurrency: arc ? { name: "USD Coin", symbol: "USDC", decimals: 18 } : { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } },
   });
 }
@@ -199,7 +220,7 @@ export class LocalSender implements Sender {
     const pk = needEnv("LOCAL_TEST_PRIVATE_KEY") as Hex;
     const probe = createPublicClient({ transport: http(rpc) });
     const chainId = await probe.getChainId();
-    if (chainId === MAINNET_CHAIN_ID) throw new Error("--local-test refuses to run on Arc Mainnet. Use the Circle wallet there.");
+    assertTestChain(chainId);
     return new LocalSender(rpc, chainId, pk);
   }
 

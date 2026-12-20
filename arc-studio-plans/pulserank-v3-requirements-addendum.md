@@ -33,6 +33,26 @@ Recommended architecture (security first):
 - Signature, receipt and score updates must all read the same configurable policy snapshot.
 - Quick win available on v2.3 now (no contract change): a UI-only "Save receipt" built from stream state and events.
 
+## R6. Stream start + first heartbeat in one step, live on-chain history and agent status (user, 19 Dec 2026) - binding
+Standing instruction from the user: WHENEVER the user asks to deploy V3 (testnet rehearsal or mainnet), first confirm that R6 is implemented, tested and visible in the `plan` / `verify` output and in the smoke test. If it is not, say so BEFORE any deploy and do not deploy without the user's decision. Do not forget this item.
+
+What the user wants (original words, Roman Urdu): the v2.3 "1 minute" stream limitation must go; starting a stream and the heartbeat should happen in one transaction (propose a stream and the first heartbeat goes automatically, and the record shows that a heartbeat was sent); the app must show the real on-chain history, whether the agent is alive, what work the agent is doing, everything.
+
+Design requirements (to confirm details with the user, see open questions):
+1. The "1 minute" limit in v2.3 (a short stream, e.g. 60 s, can never record a heartbeat because the first heartbeat is only accepted after the mode interval, 300 s or more). V3 must record an initial heartbeat at activation: set lastHeartbeat and emit `HeartbeatSent` with a kind field (Initial vs Regular), so short streams still show a recorded heartbeat. The timeout clock must stop at the stream's end so a completed short stream can never be reclaimed with a score loss for missing later heartbeats.
+2. One transaction: the activation transaction already proves the agent is alive only when the AGENT (or its operator) sends it. A funder-only `proposeStream` is NOT proof of life and must not be recorded as the agent's heartbeat; it records a "stream started" event instead. Counts as heartbeat: agent `acceptStream`, self-stream propose (funder == agent), and the router's registerAndPropose when the agent wallet sends it. The UI must say honestly which kind of event it is.
+3. Score: whether the initial heartbeat earns the normal +1 is a decision (open question); the V3 rule "no positive points for self-funded streams" still applies.
+4. Real on-chain history, no fake data: lifecycle events (Proposed, Activated, HeartbeatSent with kind, Completed, Reclaimed), per-agent views for status (Alive / Due soon / At risk / Timed out / Idle), last heartbeat time, active streams, earned total, heartbeat count, paged history, task and milestone state, receipts. The app reads these from the chain only (resumable scan from the deploy block plus live contract state) and never invents values.
+5. Size limit: PulseStreamV3 runtime is 23,437 bytes of 24,576 (about 1,139 bytes free). The initial-heartbeat change must be tiny in the core; all new reading logic goes in PulseStreamViews / a view module, not in the core. Re-run `forge build --sizes` after every change.
+6. Tests: parity matrix updated and every intentional difference from v2.3 listed; tests for the initial heartbeat (agent accept, self-stream, funder-only propose), short streams (60 s), timeout clock stops at stream end, 0 and non-zero penalty and bond, views (status for each state), events, gas and size. Deploy script `verify` and the smoke test must check the initial heartbeat and the status view.
+7. Pipeline: full pipeline applies (two reviews at the deepest level, Slither, testnet rehearsal, report). Mainnet is deployed by the user only.
+
+### R6 decisions (defaults chosen by the assistant on 19 Dec 2026 because the user skipped the questions; the user can change any of them)
+- D1. "1 minute" means: short streams (for example 60 s) cannot record any heartbeat in v2.3 because the first heartbeat is only accepted after the mode interval. V3 records an initial heartbeat at activation, so every stream shows at least one. The minimum stream amount (0.20 USDC), minimum duration rules and the app's 30-minute cooldown are not changed by this item.
+- D2. What counts as the initial heartbeat: the agent's own `acceptStream` and a self-stream proposal (funder == agent). A funder-only proposal records "stream started" only, never a heartbeat.
+- D3. Score: the initial heartbeat is recorded and counts for uptime and the feed, but earns NO score point (prevents free +1 by accept/cancel loops). Regular heartbeats keep the normal rules.
+- D4. Regular heartbeat interval rules after the initial one stay as in v2.3 (Strict 300 s, Normal 1800 s, Relaxed 3600 s).
+
 ## Notes
 - Penalty and bond defaults of 0 do not remove the code paths; tests must cover 0 and non-zero values.
 - Anything not yet verified (bytecode, mainnet behavior) must be reported as such.

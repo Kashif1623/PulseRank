@@ -134,6 +134,9 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
     event StreamActivated(uint256 indexed streamId, address indexed bondPayer, address payout, uint256 startTime, uint256 heartbeatInterval, uint256 gracePeriod, bool selfFunded);
     event StreamCancelled(uint256 indexed streamId);
     event HeartbeatSent(uint256 indexed streamId, uint256 timestamp, uint256 earnedAmount, bytes32 statusHash);
+    /// @dev R6: statusHash of the heartbeat recorded by the activation transaction itself.
+    ///      Only an agent-side caller can activate, so this is real proof of life, never a funder-only event.
+    bytes32 internal constant INITIAL_HEARTBEAT = keccak256("pulserank.heartbeat.initial");
     event StreamPaused(uint256 indexed streamId, uint256 timestamp);
     event StreamUnpaused(uint256 indexed streamId, uint256 pausedDuration);
     event StreamCompleted(uint256 indexed streamId, uint256 earned, uint256 refund, bool fullDuration);
@@ -321,13 +324,14 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
         Stream storage s = _stream(streamId);
         if (s.status != StreamStatus.Active) revert WrongStatus();
         _requireAgent(s);
+        if (_elapsed(s)) revert WrongStatus(); // R6: a finished stream takes no more heartbeats (no post-end score farming)
         if (block.timestamp - s.lastHeartbeat < s.heartbeatInterval) revert HeartbeatTooEarly();
         (, uint256 earned) = _snapshot(s);
         if (earned > s.earnedAmount) s.earnedAmount = earned;
         s.lastHeartbeat = block.timestamp;
         // Locked principal excludes already credited tranches and the agent's own bond.
         uint256 locked = s.livenessTotal - s.earnedAmount + unresolvedTrancheAmount[streamId];
-        bool countable = !selfFunded[streamId];
+        bool countable = _countable(streamId, s);
         PulseStreamLogic.updateScore(s, streamId, PulseStreamLogic.ScoreAction.Heartbeat, locked, countable);
         emit HeartbeatSent(streamId, block.timestamp, s.earnedAmount, statusHash);
     }
@@ -336,7 +340,7 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
     function pauseStream(uint256 streamId) external override nonReentrant {
         Stream storage s = _stream(streamId);
         if (msg.sender != s.funder) revert NotAuthorized();
-        if (s.status != StreamStatus.Active) revert WrongStatus();
+        if (s.status != StreamStatus.Active || _elapsed(s)) revert WrongStatus(); // R6: cannot pause a finished stream
         s.status = StreamStatus.Paused;
         s.pausedAt = block.timestamp;
         emit StreamPaused(streamId, block.timestamp);
@@ -407,10 +411,12 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
     ///      Completed is written before crediting payouts. Task tranches remain escrowed.
     function settleStream(uint256 streamId) external override nonReentrant {
         Stream storage s = _stream(streamId);
-        _requireParticipant(s);
-        if (s.status != StreamStatus.Active) revert WrongStatus();
+        if (s.status != StreamStatus.Active) { _requireParticipant(s); revert WrongStatus(); }
         (uint256 activeElapsed, uint256 earned) = _snapshot(s);
         bool fullDuration = activeElapsed == s.durationSecs;
+        // R6: once the full duration has elapsed the split is fixed, so anyone may settle; before that only
+        // a participant may (early settle is a decision of the funder or the agent).
+        if (!fullDuration) _requireParticipant(s);
         uint256 scoreBefore = PulseStreamLogic.readScore(s, streamId);
         uint256 refund = s.livenessTotal - earned;
         s.status = StreamStatus.Completed;
@@ -418,7 +424,7 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
         _releaseLiveness(s, earned, refund);
         _returnBond(streamId, s, s.agentBond);
         if (fullDuration && s.durationSecs >= 3600 && s.totalAmount >= 1_000_000
-            && !selfFunded[streamId]) {
+            && _countable(streamId, s)) {
             PulseStreamLogic.updateScore(s, streamId, PulseStreamLogic.ScoreAction.Success, 0, false);
         }
         _recordSettlement(streamId, earned, refund, 0, s.agentBond, 0, scoreBefore);
@@ -463,7 +469,7 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
         else trancheRefunded[streamId] += amount;
         // Self-funding excludes positive rewards only; failures are always recorded.
         PulseStreamLogic.recordMilestoneReceipt(_trancheReceipts[streamId], s, streamId, idx,
-            outcome, amount, bps, passed, selfFunded[streamId]);
+            outcome, amount, bps, passed, !_countable(streamId, s));
         emit TrancheFinal(streamId, idx, passed, amount);
     }
 
@@ -498,6 +504,11 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
     function getModeConfig(uint8 mode) external view returns (uint256 heartbeatInterval, uint256 gracePeriod) {
         ModeConfig memory cfg = _modes[mode];
         return (cfg.heartbeatInterval, cfg.gracePeriod);
+    }
+
+    /// @notice Number of streams ever created for an agent (constant-time; used by the status views).
+    function agentStreamCount(uint256 agentId) external view returns (uint256) {
+        return agentStreams[agentId].length;
     }
 
     /// @notice Return the total USDC owed across claimable payouts and all escrow buckets.
@@ -541,6 +552,9 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
         if (s.agentBond != 0) usdc.safeTransferFrom(bondPayer, address(this), s.agentBond);
         PulseStreamLogic.updateScore(s, streamId, PulseStreamLogic.ScoreAction.Init, 0, false);
         emit StreamActivated(streamId, bondPayer, s.payout, block.timestamp, s.heartbeatInterval, s.gracePeriod, selfFunded[streamId]);
+        // R6: the agent-side activation is the stream's first heartbeat. It is recorded and shown, but earns
+        // no score point (only regular heartbeats do) so accept/cancel loops cannot farm score.
+        emit HeartbeatSent(streamId, block.timestamp, 0, INITIAL_HEARTBEAT);
     }
 
     /// @dev Preserve V2.3 fixed-point accrual, including sub-unit dust refunded at settlement.
@@ -602,8 +616,23 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
         if (msg.sender != s.funder) _requireAgent(s);
     }
 
+    /// @dev R6: the heartbeat clock stops once the stream's active time has fully elapsed, so a completed
+    ///      (even very short) stream can never be reclaimed with a score loss for missing later heartbeats.
+    ///      Callers only use this for Active streams, whose paused time is already folded into pausedDuration.
     function _timedOut(Stream storage s) internal view returns (bool) {
+        if (_elapsed(s)) return false;
         return block.timestamp > s.lastHeartbeat + s.heartbeatInterval + s.gracePeriod;
+    }
+
+    /// @dev R6: true once an Active stream's unpaused time has reached its duration (the stream is finished).
+    function _elapsed(Stream storage s) internal view returns (bool) {
+        return block.timestamp - s.startTime - s.pausedDuration >= s.durationSecs;
+    }
+
+    /// @dev Positive rewards (score points, success bonus, milestone credit) are excluded whenever the funder is
+    ///      the agent's own owner/operator, checked live so adding the funder as an operator later does not bypass it.
+    function _countable(uint256 streamId, Stream storage s) internal view returns (bool) {
+        return !selfFunded[streamId] && !registry.isAuthorizedFor(s.agentId, s.funder);
     }
 
     /// @notice Return the immutable funding receipt, including the full economic rules hash.

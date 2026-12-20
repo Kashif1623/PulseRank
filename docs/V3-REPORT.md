@@ -34,3 +34,29 @@ See contracts/deployments/v3-arc-testnet.json. Script: contracts/script/DeployV3
 - Pass the live PulseScoreV2 address as V3_SCORE_V2 so existing agents keep their baseline.
 - App support: tasks UI, receipts "Save" button, Agent Card domain update, score keyed by agentId.
 - Keeper bounty and fees are 0 by default; enable only through the timelocked policy.
+
+## R6 update (20 Dec 2026): first heartbeat, short streams, live agent status
+
+What changed in `PulseStreamV3` and `PulseStreamViews` (all of it is local until pushed; not deployed anywhere):
+- The transaction that starts a stream records a first heartbeat: an agent (or its operator) accepting, or a self-funded proposal. It is a normal `HeartbeatSent` event whose `statusHash` is `keccak256("pulserank.heartbeat.initial")`. It earns no score point, so accept/cancel loops cannot farm score. A funder-only proposal records no heartbeat.
+- Short streams (for example 60 s) now show one heartbeat. The heartbeat clock stops when a stream's active time has elapsed: a finished stream can no longer be timed out or lose score, can no longer be paused, and takes no more heartbeats.
+- Once the full duration has elapsed anyone may settle (before that, only the funder or the agent). Intended differences from v2.3 parity, each covered by a test: timeout after the end, settle by a stranger after the end, heartbeat or pause after the end.
+- Score rewards re-check live whether the funder is the agent's owner or operator, so adding the funder as an operator after activation does not unlock points.
+- `PulseStreamViews`: `agentOverviewPage` / `agentRunningStreamsPage` / `streamLiveness` / `agentStreamCount` (status Idle, Alive, DueSoon, AtRisk, TimedOut; running, paused, awaiting settlement, milestone streams). Anyone can create proposals for any agent, so one page is not authoritative: read pages until `nextEnd` is 0. Merge rules are in the struct comment (`totalStreams` is kept once, not summed). Heartbeat counts and full history come from events.
+
+Verification of this update:
+- Foundry: 411 V3 tests pass (386 earlier tests with 4 updated for the intended differences, plus 25 new R6 tests). Records suite untouched.
+- Size: PulseStreamV3 runtime 23,892 bytes of 24,576 (684 bytes left), PulseStreamViews 10,692 bytes.
+- Slither (final code): no High. In V3 and records: Medium groups unchanged (reentrancy-no-eth on `nonReentrant` entry points, zero-initialised locals, discarded tuple fields, one guard flag), plus Low and Informational. Read by hand, not proven.
+- Reviews: round 1 found real issues, all fixed (pause blocking public settlement, heartbeat farming after the end, operator bypass of the self-funding rule, status hidden behind proposal spam, count saturation, test scripts accepting Base mainnet, smoke test not proving public settlement). Round 2: the rule-corpus review had no findings; the functional review found three more (an override that could bypass the testnet allowlist, a misleading merge rule, a race in the smoke test), all fixed.
+- Rehearsal: the full deploy, finalize, verify and smoke test ran on a local non-Arc chain (gas in ETH, mock 6-decimal USDC): 10 of 10 checks pass, including a settle from a third wallet. It has not yet been run on Base Sepolia or Arc Testnet with this version.
+- Scripts refuse any chain that is not a local or known testnet chain (Base mainnet 8453 and Arc mainnet are refused, with no override).
+
+Known limits and decisions (not fixed on purpose):
+- Circle's USDC on Base can be paused or blocklisted by the issuer; if a custody contract's address were blocklisted its USDC could not be withdrawn. Operational risk, no code change.
+- Revert errors carry no context parameters (low, optional).
+- Funding from unrelated wallets the agent controls cannot be detected on chain.
+- The "one active agent per wallet" rule (A0) built on another machine is not in this version.
+- The independent audit and the multisig owner are still open. Mainnet is deployed by the owner only.
+
+App: `src/v3/` reads the agent status from the chain (read-only) and appears in the Agent Card tab only when `VITE_V3_STREAM_ADDRESS` is set.

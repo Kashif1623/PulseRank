@@ -4,6 +4,7 @@ import { QrCode, ScanLine, ShieldCheck, ShieldAlert, Copy, Download, Camera, Ima
 import QRCode from "qrcode";
 import { toast } from "sonner";
 import { useStreamAgain } from "./StreamAgainContext";
+import { AgentStatusV3 } from "./v3/AgentStatusV3";
 import { canScanWithCamera, decodeQrFromCanvas, decodeQrFromFile, nativeDetector } from "./qrDecode";
 import {
   CARD_CHAIN_ID, CARD_DOMAIN, CARD_TYPES, REGISTRY_ADDRESS, decodeCard, encodeCardLink, nameBytes32, randomNonce,
@@ -332,6 +333,7 @@ export function AgentCardPanel() {
         </div>
       </div>
       <CreateCard />
+      <AgentStatusV3 />
     </div>
   );
 }
