@@ -112,3 +112,8 @@ Deployer wallet: `0x1bc3e8b8bd8724d13dae6de9602f9e4dd1a682e8`
 | USDC (Arc Mainnet) | `0x3600000000000000000000000000000000000000` | — |
 
 PulseStreamV2 deploy tx: `0xb0c99d4fba36a75b7fcf5d5f09309ca49d13f3eb99b34278bdf40a5c4002313d`
+
+## V3 testnet rehearsals (not production)
+- Base Sepolia (84532): V3 core `0x5289b8942fd8981fc85a6e56f09a1972307daf5c`; passport helpers in `contracts/deployments/passport-base-sepolia.json`.
+- Arc Testnet (5042002): V3 core `0xf4dff6518bf41d0e585a525dbbfb507d40c778ba`; passport helpers in `contracts/deployments/passport-arc-testnet.json`.
+- Throwaway test keys live in `.throwaway/` (git-ignored). Mainnet is deployed by the owner outside Arc Studio, after an independent audit.

@@ -70,7 +70,7 @@ The Protocol Activity chart plots real on-chain events into daily candles: green
 
 ### Agent Passport (V3)
 
-Every V3 agent gets a public page with a QR code (`/agent/<chainId>/<agentId>`) that shows what the agent has actually done, read from the chain when you open it: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status and work categories chosen by the paying client. Self-funded streams are kept out of the totals and listed separately, every figure links to the contract or transaction behind it, and the owner wallet's earlier onchain activity appears in its own labelled section. A new agent shows "New Agent - No verified work yet". See `docs/PASSPORT.md`. It is switched on per chain (currently Base Sepolia).
+Every V3 agent gets a public page with a QR code (`/agent/<chainId>/<agentId>`) that shows what the agent has actually done, read from the chain when you open it: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status and work categories chosen by the paying client. Self-funded streams are kept out of the totals and listed separately, every figure links to the contract or transaction behind it, and the owner wallet's earlier onchain activity appears in its own labelled section. A new agent shows "New Agent - No verified work yet". See `docs/PASSPORT.md`. It is switched on per chain (currently Base Sepolia and Arc Testnet).
 
 ## Upgrading the stream contract
 

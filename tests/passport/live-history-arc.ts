@@ -1,0 +1,15 @@
+import { createPublicClient, defineChain, http, type Hex } from "viem";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { loadPassport, type ReadClient } from "../../src/passport/read";
+import { fetchPreRegistrationHistory } from "../../src/passport/history";
+const dir = resolve(import.meta.dirname, "../../contracts/deployments");
+const v3 = JSON.parse(readFileSync(resolve(dir, "v3-arc-testnet.json"), "utf8")) as { contracts: Record<string, string> };
+const helpers = JSON.parse(readFileSync(resolve(dir, "passport-arc-testnet.json"), "utf8")) as { contracts: Record<string, string> };
+const rpcUrl = "https://rpc.testnet.arc.io";
+const chain = defineChain({ id: 5042002, name: "Arc Testnet", nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
+const client = createPublicClient({ chain, transport: http(rpcUrl) });
+const d = await loadPassport(client as unknown as ReadClient, { core: v3.contracts.PulseStreamV3 as Hex, passportViews: helpers.contracts.PulsePassportViews as Hex }, 1n);
+console.log("owner", d.snapshot.owner, "registeredAt", d.snapshot.registeredAt.toString());
+const r = await fetchPreRegistrationHistory({ chainId: 5042002, owner: d.snapshot.owner, registeredAt: Number(d.snapshot.registeredAt), limit: 10 });
+console.log(r.status === "ok" ? { status: r.status, empty: r.empty, firstTxAt: r.firstTxAt, sample: r.sample.length, sampleIsComplete: r.sampleIsComplete, lifetime: r.lifetimeTxCount, items: r.sample.slice(0, 3).map((t) => [t.timestamp, t.isCreation ? "creation" : t.method, t.url]) } : r);

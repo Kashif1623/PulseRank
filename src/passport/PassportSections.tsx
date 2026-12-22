@@ -261,13 +261,12 @@ export function PreRegCard({ loading, history }: { loading: boolean; history: Pr
       {!loading && history?.status === "unavailable" && <p className="text-xs" style={{ color: T.amber }}>History unavailable right now ({history.reason}). Nothing is assumed; try again later.</p>}
       {!loading && history?.status === "ok" && (
         history.empty ? (
-          <p className="text-xs" style={{ color: T.muted }}>No transactions found before registration. <Proof href={history.addressUrl}>Check the wallet</Proof></p>
+          <p className="text-xs" style={{ color: T.muted }}>No transactions from or to this wallet were found before registration. <Proof href={history.addressUrl}>Check the wallet</Proof></p>
         ) : (
           <div className="space-y-2 text-xs" style={{ color: T.muted }}>
             <p>
               First activity {history.firstTxAt ? day(history.firstTxAt) : "unknown"}
               {history.distinctContractsInSample > 0 && <> · {history.distinctContractsInSample} contract{history.distinctContractsInSample === 1 ? "" : "s"} used in the oldest {history.sample.length} transaction{history.sample.length === 1 ? "" : "s"}</>}
-              {history.lifetimeTxCount !== null && <> · {history.lifetimeTxCount} transactions in total today (includes activity after registration)</>}
             </p>
             <ul className="space-y-1">
               {history.sample.map((t) => (

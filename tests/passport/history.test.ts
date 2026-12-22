@@ -40,7 +40,6 @@ describe("pre-registration history (explorer-indexed)", () => {
     expect(r.empty).toBe(true);
     expect(r.sample).toEqual([]);
     expect(r.firstTxAt).toBeNull();
-    expect(r.lifetimeTxCount).toBe(0);
   });
 
   test("only activity BEFORE registration is shown; later activity is not mixed in", async () => {
@@ -58,7 +57,6 @@ describe("pre-registration history (explorer-indexed)", () => {
     expect(r.firstTxAt).toBe(REG - 5000);
     expect(r.sampleIsComplete).toBe(true);
     expect(r.distinctContractsInSample).toBe(1);
-    expect(r.lifetimeTxCount).toBe(4);
     expect(r.sample[0].url).toBe(txLink(84532, items[0].hash));
     expect(r.addressUrl).toBe(addressLink(84532, OWNER));
   });

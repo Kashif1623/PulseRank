@@ -1,20 +1,39 @@
 {
   "network": "Arc Testnet",
   "chainId": 5042002,
-  "deployedAt": "2026-12-11",
-  "note": "Test deployment by a throwaway deployer key held only in the build sandbox. Admin delay 60 s, payout delay 60 s. Not for production; mainnet needs an independent audit and a multisig owner.",
+  "deployedAt": "2026-12-22",
+  "note": "Rehearsal of PulseRank V3 with R6 and the payout-address score fix, by a throwaway deployer key. Admin delay 60 s, payout delay 60 s. No V2 score baseline. Not for production; mainnet needs an independent audit and a multisig owner. Replaces the 11 Dec 2026 Arc Testnet deployment, which is kept under `previous`.",
   "usdc": "0x3600000000000000000000000000000000000000",
-  "owner": "0x542Bd92C326fC67B169184Fc7f4EDC069855E423",
+  "owner": "0x3F7a799565993AC44e21CB464b21803b2521DbeD",
   "contracts": {
-    "PulseRegistryV3": "0x9a567Da517848e8001AFE5c99Dd08Cd7B8fb8676",
-    "PulseVerifierRegistry": "0x7C19FA0d7ac220553F64C9D5da1aFD4A8A137164",
-    "PulseTaskV3": "0xbe38489b2Ee906B4CaCFd42aAFeB5b0B7bafcc40",
-    "PulseScoreV3": "0xf39c32eBF92Ff26B9ec6aAb080A1716d1064Bc55",
-    "PulsePolicy": "0x0b1B08f375255dda93793887deA68A30C841a9B7",
-    "PulseModuleRegistry": "0x85Bdf35DAa6331dd25D78f90cE1653128befC405",
-    "PulseStreamV3": "0xFfFBCBA227999716ac6FBcDD2183a1cf47ED3b25",
-    "PulseStreamViews": "0x8574AAc3FAf1eF5dFA7C1f8b598e33f8Cb28AeCe",
-    "PulseOnboardingRouter": "0x6984070a8ecf6Fda46a75221b7A4B3A49941eADD"
+    "PulseStreamLogic": "0x115e5f1506f2fde446ff35226d0c9a89d309a39c",
+    "PulseRegistryV3": "0xc2262ef8c90ed4a6b104b4c8fd1ad00f8c4e8ec7",
+    "PulseVerifierRegistry": "0xafc7061c0b82691b80441f3a76b34627cd633186",
+    "PulseTaskV3": "0x314333b83529724140d4826c1c8e2755e10bf64d",
+    "PulseScoreV3": "0xea7e4a52caeb09fc45161187bb37bcf90d118a5b",
+    "PulsePolicy": "0x2b768229fa247ee71a02982ff935c5e0cbc26cb4",
+    "PulseModuleRegistry": "0x710469912618baa78a1a6b174c0a79ad54e901ce",
+    "PulseStreamV3": "0xf4dff6518bf41d0e585a525dbbfb507d40c778ba",
+    "PulseOnboardingRouter": "0x6049d6d1bafac1d83e1b4c80c6b53ce30c5245c4"
   },
-  "modules": { "SCORE": "0xf39c32eBF92Ff26B9ec6aAb080A1716d1064Bc55", "TASK": "0xbe38489b2Ee906B4CaCFd42aAFeB5b0B7bafcc40" }
+  "previous": {
+    "deployedAt": "2026-12-11",
+    "owner": "0x542Bd92C326fC67B169184Fc7f4EDC069855E423",
+    "contracts": {
+      "PulseRegistryV3": "0x9a567Da517848e8001AFE5c99Dd08Cd7B8fb8676",
+      "PulseVerifierRegistry": "0x7C19FA0d7ac220553F64C9D5da1aFD4A8A137164",
+      "PulseTaskV3": "0xbe38489b2Ee906B4CaCFd42aAFeB5b0B7bafcc40",
+      "PulseScoreV3": "0xf39c32eBF92Ff26B9ec6aAb080A1716d1064Bc55",
+      "PulsePolicy": "0x0b1B08f375255dda93793887deA68A30C841a9B7",
+      "PulseModuleRegistry": "0x85Bdf35DAa6331dd25D78f90cE1653128befC405",
+      "PulseStreamV3": "0xFfFBCBA227999716ac6FBcDD2183a1cf47ED3b25",
+      "PulseStreamViews": "0x8574AAc3FAf1eF5dFA7C1f8b598e33f8Cb28AeCe",
+      "PulseOnboardingRouter": "0x6984070a8ecf6Fda46a75221b7A4B3A49941eADD"
+    },
+    "modules": {
+      "SCORE": "0xf39c32eBF92Ff26B9ec6aAb080A1716d1064Bc55",
+      "TASK": "0xbe38489b2Ee906B4CaCFd42aAFeB5b0B7bafcc40"
+    },
+    "note": "Test deployment by a throwaway deployer key held only in the build sandbox. Admin delay 60 s, payout delay 60 s. Not for production; mainnet needs an independent audit and a multisig owner."
+  }
 }

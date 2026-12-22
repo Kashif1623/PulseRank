@@ -108,12 +108,12 @@ describe("pre-registration activity text", () => {
     expect(out).not.toContain("No transactions found");
   });
   test("a wallet with no earlier activity says exactly that", () => {
-    const out = html(<S.PreRegCard loading={false} history={{ status: "ok", empty: true, firstTxAt: null, sample: [], sampleIsComplete: true, distinctContractsInSample: 0, lifetimeTxCount: 0, addressUrl: "https://x/addr" }} />);
-    expect(out).toContain("No transactions found before registration");
+    const out = html(<S.PreRegCard loading={false} history={{ status: "ok", empty: true, firstTxAt: null, sample: [], sampleIsComplete: true, distinctContractsInSample: 0, addressUrl: "https://x/addr" }} />);
+    expect(out).toContain("No transactions from or to this wallet were found before registration");
   });
   test("listed activity is labelled explorer-indexed and every item links out", () => {
     const history = {
-      status: "ok" as const, empty: false, firstTxAt: 1_700_000_000, sampleIsComplete: false, distinctContractsInSample: 2, lifetimeTxCount: 40,
+      status: "ok" as const, empty: false, firstTxAt: 1_700_000_000, sampleIsComplete: false, distinctContractsInSample: 2,
       addressUrl: "https://x/addr",
       sample: [{ hash: "0xabc", timestamp: 1_700_000_000, method: "swap", toName: null, toIsContract: true, toAddress: "0xdef", isCreation: false, url: "https://x/tx/0xabc" }],
     };

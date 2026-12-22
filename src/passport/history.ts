@@ -36,7 +36,6 @@ export type PreRegistrationHistory =
       sampleIsComplete: boolean;
       distinctContractsInSample: number;
       /** Lifetime counts from the explorer; they include activity AFTER registration. */
-      lifetimeTxCount: number | null;
       addressUrl: string;
     };
 
@@ -49,11 +48,6 @@ interface RawTx {
   to?: { hash?: string; is_contract?: boolean; name?: string | null } | null;
 }
 
-function toNum(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  if (typeof v === "string" && /^\d+$/.test(v)) return Number(v);
-  return null;
-}
 
 export async function fetchPreRegistrationHistory(opts: {
   chainId: number;
@@ -69,19 +63,12 @@ export async function fetchPreRegistrationHistory(opts: {
   const f: FetchLike = opts.fetchImpl ?? ((u) => fetch(u));
   const addr = encodeURIComponent(opts.owner);
   try {
-    const [countersRes, txRes] = await Promise.all([
-      f(`${base}/addresses/${addr}/counters`),
-      // Oldest first, so the earliest activity is what a reader sees first.
-      f(`${base}/addresses/${addr}/transactions?sort=block_number&order=asc`),
-    ]);
+    // Oldest first, so the earliest activity is what a reader sees first. Only the transaction list is used:
+    // the explorer's summary counters were seen lagging at zero on Arc Testnet, so they are never shown.
+    const txRes = await f(`${base}/addresses/${addr}/transactions?sort=block_number&order=asc`);
     if (!txRes.ok) return { status: "unavailable", reason: `Explorer answered HTTP ${txRes.status}.` };
     const txJson = (await txRes.json()) as { items?: RawTx[]; next_page_params?: unknown };
     if (!Array.isArray(txJson.items)) return { status: "unavailable", reason: "Explorer returned an unexpected answer." };
-    let lifetime: number | null = null;
-    if (countersRes.ok) {
-      const cj = (await countersRes.json()) as { transactions_count?: unknown };
-      lifetime = toNum(cj.transactions_count);
-    }
 
     const parsed: PreRegTx[] = [];
     for (const t of txJson.items) {
@@ -113,7 +100,6 @@ export async function fetchPreRegistrationHistory(opts: {
       sample: before.slice(0, limit),
       sampleIsComplete,
       distinctContractsInSample: contracts.size,
-      lifetimeTxCount: lifetime,
       addressUrl: addressLink(opts.chainId, opts.owner),
     };
   } catch (e) {

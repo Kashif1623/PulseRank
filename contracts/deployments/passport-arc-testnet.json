@@ -1,0 +1,16 @@
+{
+  "network": "Arc Testnet",
+  "chainId": 5042002,
+  "deployedAt": "2026-12-22",
+  "deployBlock": 78635729,
+  "note": "Agent Passport helpers: client-attested work labels and the read-only passport reader. They hold no funds and change nothing in V3.",
+  "core": "0xf4dff6518bf41d0e585a525dbbfb507d40c778ba",
+  "contracts": {
+    "PulseWorkTags": "0xb62dae174bf53dcf54ab34017dfe4e6058f297c1",
+    "PulsePassportViews": "0x17b16f4321822eb8ee490b91beb2c09508c69908"
+  },
+  "txs": {
+    "PulseWorkTags": "0xf2a8ae2bb07210d8e3c4badd6639284ecb32758eb4ef8ed39038f75ad81b86e7",
+    "PulsePassportViews": "0xce18c298b837e99c43be68f8306af07dc55036a3b9adf86d48ab9a7eb419c273"
+  }
+}

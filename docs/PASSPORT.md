@@ -8,7 +8,7 @@ Everything on it is read from the chain when the page opens. The QR holds only t
 - **PulseRank Verified Work**: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status, work categories.
 - **Not counted**: self-funded streams, early settlements, streams below the minimum size, reclaimed or timed-out streams, running, waiting and cancelled streams. They are listed openly with their own counts.
 - **Streams**: every stream behind the numbers. "Show proof" opens the transactions (funded, settled, client label) on the explorer.
-- **Pre-PulseRank Onchain Activity**: what the owner wallet did before registering, from the public explorer index, in its own section with a link for every item.
+- **Pre-PulseRank Onchain Activity**: what the owner wallet did before registering, from the public explorer's transaction list (never its summary counters, which were seen stale), in its own section with a link for every item.
 - **Verify it yourself**: contract addresses, the block the page was read at, and a `cast call` that returns the same data.
 
 ## What counts as verified work
@@ -42,7 +42,7 @@ The rules live in one pure, tested function (`computeVerifiedWork`). The contrac
 
 ## Chains
 
-A chain is enabled when both `contracts/deployments/v3-<network>.json` and `contracts/deployments/passport-<network>.json` exist. `scripts/deploy-passport.ts` writes the second file.
+Enabled today: **Base Sepolia (84532)** and **Arc Testnet (5042002)**. Arc mainnet and Base mainnet are not enabled and are not deployed from Arc Studio. A chain is enabled when both `contracts/deployments/v3-<network>.json` and `contracts/deployments/passport-<network>.json` exist. `scripts/deploy-passport.ts` writes the second file.
 
 ```bash
 forge build
