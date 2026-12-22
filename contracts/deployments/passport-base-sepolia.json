@@ -1,0 +1,16 @@
+{
+  "network": "Base Sepolia",
+  "chainId": 84532,
+  "deployedAt": "2026-12-22",
+  "deployBlock": 75012891,
+  "note": "Agent Passport helpers: client-attested work labels and the read-only passport reader. They hold no funds and change nothing in V3.",
+  "core": "0x5289b8942fd8981fc85a6e56f09a1972307daf5c",
+  "contracts": {
+    "PulseWorkTags": "0x218c5da49d38ee6173eaaa9b89cb0c5ff01217a4",
+    "PulsePassportViews": "0x79f0ae97bb79394158c0716f5a0629fc4d02beff"
+  },
+  "txs": {
+    "PulseWorkTags": "0x923bde1777a6cba27f90317b0f26b6ede806b1110bdd296a739ae75d83e7374c",
+    "PulsePassportViews": "0xdbcae51c134a2ca134fbbd6230b3f534c833e75053b191b96888252d3dd9c849"
+  }
+}

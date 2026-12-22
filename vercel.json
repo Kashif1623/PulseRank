@@ -2,5 +2,11 @@
   "installCommand": "npm install --legacy-peer-deps",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "framework": "vite"
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/agent/:chainId/:agentId",
+      "destination": "/index.html"
+    }
+  ]
 }

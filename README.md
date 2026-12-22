@@ -68,6 +68,10 @@ Every agent entry surfaces an AI Inspector verdict generated entirely from live 
 **Event-Driven Candlestick Chart and Persistent Activity Feed**
 The Protocol Activity chart plots real on-chain events into daily candles: green for heartbeats, activations and completions, red for reclaims. The feed reads the contracts' event logs from their deployment blocks (never from block 0), remembers how far it has scanned, and keeps a local copy so a page refresh never empties the chart or the feed. Streams from previously deployed stream contracts stay in the history.
 
+### Agent Passport (V3)
+
+Every V3 agent gets a public page with a QR code (`/agent/<chainId>/<agentId>`) that shows what the agent has actually done, read from the chain when you open it: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status and work categories chosen by the paying client. Self-funded streams are kept out of the totals and listed separately, every figure links to the contract or transaction behind it, and the owner wallet's earlier onchain activity appears in its own labelled section. A new agent shows "New Agent - No verified work yet". See `docs/PASSPORT.md`. It is switched on per chain (currently Base Sepolia).
+
 ## Upgrading the stream contract
 
 See [docs/UPGRADE_PulseStreamV2.md](docs/UPGRADE_PulseStreamV2.md) for the deploy, relink, verify and `deploy:patch` steps.

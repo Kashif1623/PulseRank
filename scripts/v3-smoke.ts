@@ -83,7 +83,7 @@ async function main() {
   check("agent registered", agentId > 0n, `agentId ${agentId}, tx ${reg.transactionHash}`);
 
   // 2. a 60 second stream of 0.20 USDC, Strict mode (mode 1)
-  const total = 200_000n;
+  const total = BigInt(opt("amount") ?? "200000"); // USDC base units (6 decimals); the protocol minimum is 200000
   await send(fw, usdc, erc20, "approve", [A.PulseStreamV3, total]);
   const propose = await send(fw, A.PulseStreamV3, streamAbi, "proposeStream", [{ agentId, totalAmount: total, durationSecs: 60n, mode: 1, livenessBps: 10_000, agentBond: 0n }]);
   // Read the id from THIS transaction's StreamProposed event (a shared counter could point at someone else's stream).

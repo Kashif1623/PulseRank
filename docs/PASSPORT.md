@@ -1,0 +1,60 @@
+# Verifiable Agent Passport (V3)
+
+A public page for every V3 agent, reachable from a QR code: `https://www.pulserank.tech/agent/<chainId>/<agentId>`.
+Everything on it is read from the chain when the page opens. The QR holds only the link, never a statistic.
+
+## What is shown
+
+- **PulseRank Verified Work**: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status, work categories.
+- **Not counted**: self-funded streams, early settlements, streams below the minimum size, reclaimed or timed-out streams, running, waiting and cancelled streams. They are listed openly with their own counts.
+- **Streams**: every stream behind the numbers. "Show proof" opens the transactions (funded, settled, client label) on the explorer.
+- **Pre-PulseRank Onchain Activity**: what the owner wallet did before registering, from the public explorer index, in its own section with a link for every item.
+- **Verify it yourself**: contract addresses, the block the page was read at, and a `cast call` that returns the same data.
+
+## What counts as verified work
+
+A stream counts only when all of these hold:
+
+1. it was funded by a wallet that is **not** the agent's owner, operator or payout address (checked live, so adding the funder as an operator later does not hide it);
+2. it ran its **whole active duration** and was settled (an early settlement is shown, never counted);
+3. it is at least **1.00 USDC** in size (`MIN_VERIFIED_AMOUNT` in `src/passport/compute.ts`);
+4. the agent was credited.
+
+The rules live in one pure, tested function (`computeVerifiedWork`). The contracts only return raw rows, so a rule change never needs a redeploy.
+
+## What it cannot prove (the page says so)
+
+- A settled stream is accounting recorded by the contracts. It does not prove the work was delivered off-chain.
+- A second wallet that the agent controls and never linked in the registry looks like an independent client. "Unique funder wallets" are not proof of unique people. The page shows each client's share and flags one client above 60 percent.
+- Work categories are labels set by the funder of each stream. A funder can be the agent itself; a self-funded label is shown as such. Untagged work stays untagged.
+- The reputation score is a protocol metric: its module and writers are governed by the owner through timelocks. A score of 400 with no recorded outcome is shown as a starting value, never as an earned tier.
+- Pre-registration activity is third-party explorer data, labelled "explorer-indexed". If the explorer cannot answer the page says "unavailable"; it never shows zeros instead.
+- A brand-new agent shows "New Agent - No verified work yet".
+
+## Contracts (no funds, no owner, nothing in V3 changes)
+
+| Contract | Role |
+|---|---|
+| `PulseWorkTags` | Only a stream's funder can label it, once, with one of: General, Trading, Research, Coding, Monitoring, Automation, Other. Keyed by (core, streamId); readers only trust cores they know. |
+| `PulsePassportViews` | Read-only: `agentSnapshot(agentId)` and `passportPage(agentId, endExclusive, maxScan)` (up to 50 rows per call, newest first, `nextEnd` cursor). Each row carries the exact blocks of its funding receipt, settlement receipt and label, so any transaction is found with a one-block `eth_getLogs` query (public RPCs often cap the range at 200 blocks). |
+
+`PulseStreamV3` stays under the size limit. One reviewed core change came with this work: a funder that is the stream's **payout address** earns no score point (+41 bytes, 23,933 of 24,576).
+
+## Chains
+
+A chain is enabled when both `contracts/deployments/v3-<network>.json` and `contracts/deployments/passport-<network>.json` exist. `scripts/deploy-passport.ts` writes the second file.
+
+```bash
+forge build
+bun run scripts/deploy-passport.ts --rpc <testnet rpc>            # dry run: reads the chain, sends nothing
+LOCAL_TEST_PRIVATE_KEY=<throwaway key> \
+  bun run scripts/deploy-passport.ts --rpc <testnet rpc> --confirm  # type DEPLOY PASSPORT
+bun run scripts/gen-passport-abi.ts                                # after a contract change: refresh the frontend ABI
+```
+
+The script is testnet and local only. It refuses mainnets and refuses a V3 core that predates the passport views. Mainnet deployment is the owner's job, outside Arc Studio, after an independent audit.
+
+## Tests
+
+- `forge test --match-path 'contracts/test/v3/PulseV3.*t.sol'`: 450 pass, including the passport reader, tags, tranche money before and after settlement, self-funded detection, paging and size guards.
+- `bun test tests/passport`: 52 pass: counting rules, explorer history, proof lookup (a node that refuses ranges over 200 blocks), page text, and QR round trips decoded with the same jsQR the app uses.

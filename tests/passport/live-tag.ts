@@ -1,0 +1,15 @@
+import { createPublicClient, createWalletClient, http, parseAbi, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { baseSepolia } from "viem/chains";
+import dep from "../../contracts/deployments/v3-base-sepolia.json";
+import help from "../../contracts/deployments/passport-base-sepolia.json";
+const account = privateKeyToAccount(process.env.DEPLOYER_PRIVATE_KEY as Hex);
+const pub = createPublicClient({ chain: baseSepolia, transport: http("https://sepolia.base.org") });
+const wallet = createWalletClient({ account, chain: baseSepolia, transport: http("https://sepolia.base.org") });
+const tags = help.contracts.PulseWorkTags as Hex;
+const abi = parseAbi(["function tagStream(address core, uint256 streamId, uint8 category)", "function tagInfoOf(address core, uint256 streamId) view returns (bool tagged, uint8 category, uint256 blockNumber)"]);
+const streamId = BigInt(process.argv[2]);
+const hash = await wallet.writeContract({ address: tags, abi, functionName: "tagStream", args: [dep.contracts.PulseStreamV3 as Hex, streamId, 2] });
+const r = await pub.waitForTransactionReceipt({ hash });
+console.log("tag tx", hash, "status", r.status, "block", r.blockNumber.toString());
+console.log(await pub.readContract({ address: tags, abi, functionName: "tagInfoOf", args: [dep.contracts.PulseStreamV3 as Hex, streamId] }));

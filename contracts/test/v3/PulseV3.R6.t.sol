@@ -91,6 +91,21 @@ contract PulseV3R6Test is PulseV3Base {
         assertEq(score.scoreOf(agentId), 401);
     }
 
+    /// @dev Review fix: a funder that is the agent's payout address pays itself, so it earns no score point.
+    function test_PayoutAddressFundingEarnsNoScorePoint() public {
+        vm.prank(agent);
+        registry.proposePayout(agentId, funder);
+        skip(PAYOUT_DELAY + 1);
+        vm.prank(agent);
+        registry.commitPayout(agentId);
+        uint256 sid = _active(BIG, DURATION);
+        assertEq(stream.getStream(sid).payout, funder, "the stream pays out to the funder itself");
+        skip(HB_INTERVAL);
+        vm.prank(agent);
+        stream.sendHeartbeat(sid, bytes32("x"));
+        assertEq(score.scoreOf(agentId), 400, "self-dealing through the payout address earns nothing");
+    }
+
     function test_AcceptCancelLoopsCannotFarmScore() public {
         for (uint256 i; i < 3; ++i) {
             uint256 sid = _active(BIG, DURATION);

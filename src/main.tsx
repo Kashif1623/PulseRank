@@ -21,6 +21,8 @@ import { ConnectKitProvider } from 'connectkit'
 import { Toaster } from 'sonner'
 import { config } from './config'
 import App from './App'
+import { PassportPage } from './passport/PassportPage'
+import { parsePassportPath } from './passport/proofLinks'
 import { AppResume } from './AppResume'
 import './index.css'
 
@@ -72,12 +74,15 @@ const StudioWatermark = () => (
   </a>
 )
 
+// /agent/<chainId>/<agentId> is the public Agent Passport (the QR code target). Everything else is the app.
+const passportRoute = parsePassportPath(window.location.pathname)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <ConnectKitProvider>
-          <App />
+          {passportRoute ? <PassportPage chainId={passportRoute.chainId} agentId={passportRoute.agentId} /> : <App />}
           <AppResume />
           <StudioWatermark />
           <Toaster position="top-center" />

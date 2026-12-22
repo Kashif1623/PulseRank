@@ -632,7 +632,7 @@ contract PulseStreamV3 is IStreamV3, Ownable2Step, ReentrancyGuard {
     /// @dev Positive rewards (score points, success bonus, milestone credit) are excluded whenever the funder is
     ///      the agent's own owner/operator, checked live so adding the funder as an operator later does not bypass it.
     function _countable(uint256 streamId, Stream storage s) internal view returns (bool) {
-        return !selfFunded[streamId] && !registry.isAuthorizedFor(s.agentId, s.funder);
+        return !selfFunded[streamId] && !registry.isAuthorizedFor(s.agentId, s.funder) && s.funder != s.payout;
     }
 
     /// @notice Return the immutable funding receipt, including the full economic rules hash.
