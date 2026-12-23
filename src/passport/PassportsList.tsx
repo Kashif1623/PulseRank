@@ -1,10 +1,14 @@
 // "V3 Passports" home: the V3 agents on each test network, every row linking to its public passport.
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, ShieldCheck } from "lucide-react";
 import { PASSPORT_CHAINS, PASSPORT_PENDING_CHAINS, readClient, type PassportChain } from "./config";
 import { loadAgentList, passportPath } from "./list";
 import type { ReadClient } from "./read";
 import { T, agentName, box } from "./PassportSections";
+import { loadAgentProfile } from "./metadataFetch";
+import { mapLimit } from "./receipts";
+import { anyVerified, availableCategories, facetsFromProfile, filterRows, type ListFilter, type RowFacets } from "./listFilter";
 
 function ChainList({ chain }: { chain: PassportChain }) {
   const q = useQuery({
@@ -13,6 +17,30 @@ function ChainList({ chain }: { chain: PassportChain }) {
     staleTime: 30_000,
     retry: 1,
   });
+  // Profile files are read only for agents that have one, a few at a time, and never block the list itself.
+  const rows = q.data?.rows ?? [];
+  const facetsQ = useQuery({
+    queryKey: ["passport-facets", chain.chainId, rows.map((r) => `${r.agentId}:${r.profileURI}`).join("|")],
+    enabled: rows.some((r) => r.profileURI !== ""),
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const out: Record<string, RowFacets> = {};
+      await mapLimit(rows.filter((r) => r.profileURI !== ""), 4, async (r) => {
+        const p = await loadAgentProfile({ profileURI: r.profileURI, profileHash: "0x" + "0".repeat(64), who: { chainId: chain.chainId, agentId: r.agentId, owner: r.owner, registry: chain.registry } });
+        const f = facetsFromProfile(p);
+        if (f) out[r.agentId.toString()] = f;
+      });
+      return out;
+    },
+  });
+  const facets = new Map(Object.entries(facetsQ.data ?? {}));
+  const cats = availableCategories(facets);
+  const hasVerified = anyVerified(facets);
+  const [filter, setFilter] = useState<ListFilter>({ category: null, verifiedOnly: false });
+  const shown = filterRows(rows, facets, filter);
+  const showControls = cats.length > 0 || hasVerified;
+
   return (
     <div className="rounded-2xl p-4" style={box}>
       <div className="flex items-center justify-between gap-2 mb-2">
@@ -21,11 +49,32 @@ function ChainList({ chain }: { chain: PassportChain }) {
           {chain.isTestnet ? "Test network" : "Live"}
         </span>
       </div>
+      {showControls && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Filter agents">
+          {cats.length > 0 && (
+            <>
+              <button onClick={() => setFilter((f) => ({ ...f, category: null }))} aria-pressed={filter.category === null} className="rounded-full px-2 py-0.5 font-medium"
+                style={{ background: filter.category === null ? T.accent : "rgba(15,23,42,0.06)", color: filter.category === null ? "#fff" : T.muted }}>All</button>
+              {cats.map((c) => (
+                <button key={c} onClick={() => setFilter((f) => ({ ...f, category: f.category === c ? null : c }))} aria-pressed={filter.category === c} className="rounded-full px-2 py-0.5 font-medium"
+                  style={{ background: filter.category === c ? T.accent : "rgba(15,23,42,0.06)", color: filter.category === c ? "#fff" : T.muted }}>{c}</button>
+              ))}
+            </>
+          )}
+          {hasVerified && (
+            <label className="ml-auto inline-flex items-center gap-1" style={{ color: T.muted }}>
+              <input type="checkbox" checked={filter.verifiedOnly} onChange={(e) => setFilter((f) => ({ ...f, verifiedOnly: e.target.checked }))} /> Website vouches only
+            </label>
+          )}
+        </div>
+      )}
+      {showControls && <p className="mb-1 text-[10px]" style={{ color: T.subtle }}>Categories are what each agent declared in its own profile file. They are not part of the verified work.</p>}
       {q.isLoading && <p className="text-xs" style={{ color: T.subtle }}>Reading agents from {chain.name}…</p>}
       {q.isError && <p className="text-xs" style={{ color: "#b91c1c" }}>Could not read this network right now. Try again in a moment.</p>}
+      {q.data && q.data.rows.length > 0 && shown.length === 0 && <p className="text-xs" style={{ color: T.subtle }}>No agent matches this filter.</p>}
       {q.data && q.data.rows.length === 0 && <p className="text-xs" style={{ color: T.subtle }}>No agents are registered here yet.</p>}
       <ul className="divide-y" style={{ borderColor: "rgba(186,230,253,0.8)" }}>
-        {q.data?.rows.map((r) => (
+        {shown.map((r) => (
           <li key={r.agentId.toString()}>
             <a href={passportPath(r.chainId, r.agentId)} className="flex items-center gap-3 py-2.5 min-w-0" aria-label={`Open the passport of ${agentName(r.name)}`}>
               <ShieldCheck size={16} color={T.accent} className="shrink-0" />
@@ -33,6 +82,7 @@ function ChainList({ chain }: { chain: PassportChain }) {
                 <span className="block text-sm font-semibold truncate" style={{ color: T.ink }}>{agentName(r.name)}</span>
                 <span className="block text-[11px]" style={{ color: T.subtle }}>
                   Agent #{r.agentId.toString()} · {r.totalStreams.toString()} stream{r.totalStreams === 1n ? "" : "s"}{r.active ? "" : " · inactive"}
+                  {facets.get(r.agentId.toString())?.categories.length ? ` · ${facets.get(r.agentId.toString())!.categories.join(", ")} (self-declared)` : ""}
                 </span>
               </span>
               <span className="text-xs font-bold tabular-nums" style={{ color: T.ink }}>{r.scoreInitialized ? r.score : "no score"}</span>

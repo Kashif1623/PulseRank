@@ -99,3 +99,12 @@ html { -webkit-text-size-adjust: 100%; }
     bottom: calc(68px + env(safe-area-inset-bottom)) !important;
   }
 }
+
+/* Receipt slip: print or save as PDF shows only the slip. */
+@media print {
+  body * { visibility: hidden !important; }
+  .receipt-print, .receipt-print * { visibility: visible !important; }
+  .receipt-print { position: absolute !important; left: 0; top: 0; width: 100%; height: auto !important; overflow: visible !important; padding: 0 !important; background: #fff !important; }
+  .no-print { display: none !important; }
+  @page { margin: 14mm; }
+}

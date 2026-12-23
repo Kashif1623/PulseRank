@@ -58,3 +58,19 @@ The script is testnet and local only. It refuses mainnets and refuses a V3 core 
 
 - `forge test --match-path 'contracts/test/v3/PulseV3.*t.sol'`: 450 pass, including the passport reader, tags, tranche money before and after settlement, self-funded detection, paging and size guards.
 - `bun test tests/passport`: 52 pass: counting rules, explorer history, proof lookup (a node that refuses ranges over 200 blocks), page text, and QR round trips decoded with the same jsQR the app uses.
+
+## Pro passport: registry record, profile, receipts
+
+- **Registry record:** ACTIVE or DEACTIVATED (from the registry's `active` flag), the payout wallet and every change to it
+  (proposed, took effect, or still pending), and the linked IDs the owner set, each with its transaction. These are
+  read from the registry's own events through the chain explorer, so the history needs the explorer; if it cannot answer
+  the page says so and still shows the status and payout wallet read straight from the contract.
+- **Agent profile:** the `pulserank-agent/v1` file the agent published, always labelled self-declared unless its own
+  website vouches for it. Schema and rules: [METADATA-SCHEMA.md](METADATA-SCHEMA.md).
+- **Receipt slip:** every settled stream has a one-page slip (amounts, block numbers, times, transaction links, a QR to
+  the live passport). "Print or save as PDF" uses the browser's print dialog.
+- **CSV:** one file for settled streams, one for heartbeats (the first one at stream start is marked). Cells that a
+  spreadsheet could run as a formula are defused. A transaction that cannot be found stays empty.
+- **Badge:** an HTML and a Markdown link to the live passport. It carries no numbers, so it cannot go stale.
+- **Agents list:** where agents declared categories, the V3 list offers a category filter and a "website vouches only"
+  toggle. Categories there are self-declared and are not verified work.

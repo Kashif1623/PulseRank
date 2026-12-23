@@ -10,9 +10,12 @@ import type { PassportChain } from "./config";
 import type { PreRegistrationHistory } from "./history";
 import { useRowProof } from "./usePassport";
 import { agoText, describeLiveness } from "../v3/status";
+import { StatusBadge } from "./PassportPro";
+import { BUCKET_LABELS, type ReceiptContext } from "./receipts";
+import { ReceiptSlip } from "./ReceiptSlip";
 
-export const T = { ink: "#0f172a", muted: "#334155", subtle: "#64748b", accent: "#0284c7", green: "#16a34a", red: "#dc2626", amber: "#b45309", border: "rgba(186,230,253,0.80)" };
-export const box: React.CSSProperties = { background: "rgba(255,255,255,0.72)", border: `1px solid ${T.border}`, backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)" };
+export { T, box } from "./style";
+import { T, box } from "./style";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const day = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
@@ -52,7 +55,7 @@ export function HeaderCard({ chain, data, nowSec }: { chain: PassportChain; data
     <Card title={agentName(s.name)} hint={`Agent #${s.agentId.toString()} on ${chain.name}${chain.isTestnet ? " (test network)" : ""}`}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full px-2 py-0.5 font-medium" style={{ background: "rgba(2,132,199,0.10)", color: "#0369a1" }}>{chain.name}</span>
-        {!s.active && <span className="rounded-full px-2 py-0.5 font-medium" style={{ background: "rgba(220,38,38,0.10)", color: T.red }}>Deactivated</span>}
+        <StatusBadge active={s.active} />
         {live && <span className="rounded-full px-2 py-0.5 font-medium" style={{ background: "rgba(15,23,42,0.06)", color: tone }}>{live.label}</span>}
       </div>
       <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs" style={{ color: T.muted }}>
@@ -66,12 +69,6 @@ export function HeaderCard({ chain, data, nowSec }: { chain: PassportChain; data
             <dd>{data.liveness.lastHeartbeatAt > 0 ? agoText(data.liveness.lastHeartbeatAt, nowSec) : "none on a running stream"} <Proof href={addressLink(chain.chainId, chain.core)}>stream contract</Proof></dd>
             <dt style={{ color: T.subtle }}>Running streams</dt>
             <dd>{data.liveness.running}{data.liveness.awaitingSettlement > 0 ? ` · ${data.liveness.awaitingSettlement} ended, waiting to be settled` : ""}</dd>
-          </>
-        )}
-        {s.profileURI && (
-          <>
-            <dt style={{ color: T.subtle }}>Profile link</dt>
-            <dd className="break-all">{s.profileURI} <span className="rounded px-1 text-[10px]" style={{ background: "rgba(180,83,9,0.10)", color: T.amber }}>self-declared</span></dd>
           </>
         )}
       </dl>
@@ -172,11 +169,7 @@ export function VerifiedWorkCard({ chain, data, work }: { chain: PassportChain; 
 
 // ── Not counted ────────────────────────────────────────────────────────────
 
-const BUCKET_LABEL: Record<Bucket, string> = {
-  verified: "Counted", settledEarly: "Settled before the full duration", belowThreshold: "Below the minimum size",
-  selfFunded: "Self-funded (owner, operator or payout address)", reclaimed: "Ended early or timed out", running: "Running now",
-  proposed: "Waiting for the agent", cancelled: "Cancelled before starting",
-};
+const BUCKET_LABEL = BUCKET_LABELS;
 
 export function ExcludedCard({ work }: { work: VerifiedWork }) {
   const order: Bucket[] = ["selfFunded", "settledEarly", "belowThreshold", "reclaimed", "running", "proposed", "cancelled"];
@@ -211,8 +204,9 @@ function ProofLinks({ chain, row }: { chain: PassportChain; row: ClassifiedRow["
   return <div className="flex flex-wrap gap-3">{found.map(([l, h]) => <Proof key={l} href={txLink(chain.chainId, h as string)}>{l} tx</Proof>)}</div>;
 }
 
-function StreamRow({ chain, c }: { chain: PassportChain; c: ClassifiedRow }) {
+function StreamRow({ chain, c, ctx, readAtBlock }: { chain: PassportChain; c: ClassifiedRow; ctx: ReceiptContext; readAtBlock: bigint }) {
   const [open, setOpen] = useState(false);
+  const [slip, setSlip] = useState(false);
   const r = c.row;
   const countedTag = r.tagged ? (r.selfFunded ? "self-funded label" : "client label") : null;
   return (
@@ -231,19 +225,23 @@ function StreamRow({ chain, c }: { chain: PassportChain; c: ClassifiedRow }) {
         {countedTag && <> · <span style={{ color: T.amber }}>{countedTag}</span></>}
       </p>
       {c.milestonesOpen && <p className="text-[11px]" style={{ color: T.amber }}>Milestone money still undecided: {usdc(r.unresolvedNow)}</p>}
-      <button onClick={() => setOpen((o) => !o)} className="mt-1 text-[11px] underline" style={{ color: T.accent }}>{open ? "Hide proof" : "Show proof"}</button>
+      <div className="mt-1 flex gap-3">
+        <button onClick={() => setOpen((o) => !o)} className="text-[11px] underline" style={{ color: T.accent }}>{open ? "Hide proof" : "Show proof"}</button>
+        {(r.status === 3 || r.status === 4) && <button onClick={() => setSlip(true)} className="text-[11px] underline" style={{ color: T.accent }}>Receipt (print or PDF)</button>}
+      </div>
       {open && <div className="mt-1"><ProofLinks chain={chain} row={r} /></div>}
+      {slip && <ReceiptSlip chain={chain} ctx={ctx} c={c} readAtBlock={readAtBlock} onClose={() => setSlip(false)} />}
     </li>
   );
 }
 
-export function StreamsCard({ chain, work, complete }: { chain: PassportChain; work: VerifiedWork; complete: boolean }) {
+export function StreamsCard({ chain, work, complete, ctx, readAtBlock }: { chain: PassportChain; work: VerifiedWork; complete: boolean; ctx: ReceiptContext; readAtBlock: bigint }) {
   const [limit, setLimit] = useState(10);
   if (work.rows.length === 0) return null;
   return (
     <Card title="Streams" hint="Every stream behind the numbers above, newest first.">
       {!complete && <p className="text-[11px]" style={{ color: T.amber }}>This agent has more streams than one page can read. The newest are shown and totals cover only these.</p>}
-      <ul className="space-y-2">{work.rows.slice(0, limit).map((c) => <StreamRow key={c.row.streamId.toString()} chain={chain} c={c} />)}</ul>
+      <ul className="space-y-2">{work.rows.slice(0, limit).map((c) => <StreamRow key={c.row.streamId.toString()} chain={chain} c={c} ctx={ctx} readAtBlock={readAtBlock} />)}</ul>
       {limit < work.rows.length && (
         <button onClick={() => setLimit((l) => l + 20)} className="text-xs underline" style={{ color: T.accent }}>Show more ({work.rows.length - limit} left)</button>
       )}

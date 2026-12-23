@@ -16,6 +16,8 @@ export interface AgentListRow {
   scoreInitialized: boolean;
   score: number;
   totalStreams: bigint;
+  /** Self-declared link to the agent's profile file (may be empty). */
+  profileURI: string;
 }
 
 /** Newest agents first, read in one pass at one block. `limit` bounds the number of requests. */
@@ -33,10 +35,10 @@ export async function loadAgentList(
   const rows: AgentListRow[] = [];
   results.forEach((r, i) => {
     if (r.status !== "fulfilled") return; // one unreadable agent never hides the others
-    const s = r.value as { owner: string; name: string; active: boolean; scoreInitialized: boolean; score: bigint; totalStreams: bigint };
+    const s = r.value as { owner: string; name: string; active: boolean; scoreInitialized: boolean; score: bigint; totalStreams: bigint; profileURI: string };
     rows.push({
       chainId: chain.chainId, agentId: ids[i], name: s.name, owner: s.owner, active: s.active,
-      scoreInitialized: s.scoreInitialized, score: Number(s.score), totalStreams: s.totalStreams,
+      scoreInitialized: s.scoreInitialized, score: Number(s.score), totalStreams: s.totalStreams, profileURI: s.profileURI ?? "",
     });
   });
   // Agents that have a score first (highest first), then the ones without one by newest id.

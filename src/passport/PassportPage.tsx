@@ -4,8 +4,10 @@ import { PASSPORT_CHAINS, PASSPORT_PENDING_CHAINS, passportChain } from "./confi
 import { computeVerifiedWork } from "./compute";
 import { passportUrl } from "./proofLinks";
 import { AgentNotFoundError } from "./read";
-import { usePassport, usePreRegistration } from "./usePassport";
+import { useAgentProfile, usePassport, usePreRegistration, useRegistryHistory } from "./usePassport";
 import { PassportQr } from "./PassportQr";
+import { ProfileCard, RegistryCard } from "./PassportPro";
+import { SharePanel, receiptContext } from "./PassportShare";
 import { ExcludedCard, HeaderCard, PreRegCard, StreamsCard, T, VerifiedWorkCard, VerifyCard, agentName, box } from "./PassportSections";
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -39,6 +41,8 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   const q = usePassport(chain, agentId);
   const data = q.data;
   const hist = usePreRegistration(chain?.chainId, data?.snapshot.owner, data?.snapshot.registeredAt);
+  const registry = useRegistryHistory(chain, agentId);
+  const profile = useAgentProfile(chain, agentId);
   // "Now" for relative times is read once when the page opens, so rendering stays pure.
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
   const work = useMemo(() => (data ? computeVerifiedWork(data.rows) : null), [data]);
@@ -73,13 +77,16 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   return (
     <Shell>
       <HeaderCard chain={chain} data={data} nowSec={nowSec} />
+      <ProfileCard loading={profile.isLoading} profile={profile.data} rawUri={data.snapshot.profileURI} />
       <div className="rounded-2xl p-4" style={box}>
         <PassportQr url={url} label={`${agentName(data.snapshot.name)}-${chain.chainId}-${agentId.toString()}`} />
         <p className="mt-2 text-center text-[11px]" style={{ color: T.subtle }}>Scan to open this live passport. The code holds only the link.</p>
       </div>
       <VerifiedWorkCard chain={chain} data={data} work={work} />
       <ExcludedCard work={work} />
-      <StreamsCard chain={chain} work={work} complete={data.complete} />
+      <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data)} readAtBlock={data.blockNumber} />
+      <RegistryCard chain={chain} snapshot={data.snapshot} query={registry} />
+      <SharePanel chain={chain} data={data} rows={work.rows} />
       <PreRegCard loading={hist.isLoading} history={hist.data} />
       <VerifyCard chain={chain} data={data} />
     </Shell>

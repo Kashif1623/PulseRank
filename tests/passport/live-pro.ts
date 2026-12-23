@@ -1,0 +1,22 @@
+// Manual check against the real chains: bun run tests/passport/live-pro.ts <base-sepolia|arc-testnet> <agentId>
+import { readFileSync } from "node:fs";
+import { createPublicClient, defineChain, http, parseAbi, type Hex } from "viem";
+import { fetchRegistryHistory, summariseRegistry } from "../../src/passport/registryHistory";
+import { loadAgentProfile } from "../../src/passport/metadataFetch";
+const [slug, idArg] = process.argv.slice(2);
+const rec = JSON.parse(readFileSync(`contracts/deployments/v3-${slug}.json`, "utf8")) as { chainId: number; contracts: Record<string, string> };
+const rpc = slug === "base-sepolia" ? "https://sepolia.base.org" : "https://rpc.testnet.arc.io";
+const agentId = BigInt(idArg);
+const registry = rec.contracts.PulseRegistryV3 as Hex;
+const pub = createPublicClient({ chain: defineChain({ id: rec.chainId, name: slug, nativeCurrency: { name: "g", symbol: "G", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } }), transport: http(rpc) });
+const abi = parseAbi(["function getAgent(uint256) view returns ((bytes32 name,address owner,address payout,string profileURI,bytes32 profileHash,uint256 minDailyRate,uint64 registeredAt,bool active))"]);
+const a = await pub.readContract({ address: registry, abi, functionName: "getAgent", args: [agentId] });
+const h = await fetchRegistryHistory({ chainId: rec.chainId, registry, agentId });
+const s = summariseRegistry(h.events);
+console.log(slug, "agent", agentId.toString(), "active now:", a.active, "| events read:", h.events.length, "complete:", h.complete, h.unavailable ?? "");
+console.log("status:", s.status.map((x) => x.kind).join(" <- "));
+console.log("payout rows:", s.payouts.map((p) => p.kind).join(", "), "| pending:", s.pendingPayout ? "yes" : "no", "| payout now:", a.payout);
+console.log("linked ids:", s.linkedIds.map((l) => `${l.label}${l.isErc8004 ? " [ERC-8004]" : ""} = ${l.value.slice(0, 48)} (link: ${l.href ? "yes" : "no"})`));
+const p = await loadAgentProfile({ profileURI: a.profileURI, profileHash: a.profileHash, who: { chainId: rec.chainId, agentId, owner: a.owner, registry } });
+if (p.status === "ok") console.log("profile:", p.data.name ?? "(no name)", "| categories", p.data.categories, "| tags", p.data.tags, "| integrity", p.integrity, "| domain", p.domain.state, "| warnings", p.warnings.length);
+else console.log("profile:", p.status, p.status === "error" ? p.reason : "");
