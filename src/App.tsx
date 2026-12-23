@@ -26,6 +26,7 @@ import { StreamAgainContext, durationToForm, type StreamPrefill } from "./Stream
 import { customAgentName } from "./agentLabels";
 import { useStreamRules, useOwnAgentProfile } from "./singleStream";
 import { useFundStream } from "./useFundStream";
+import { PeachSwapPanel } from "./peach/PeachSwapPanel";
 import { useAgentLive, type AgentLive } from "./useAgentLive";
 import { DEFAULT_MODE_TIMING, formatSecs, scoringHeartbeats } from "./core/heartbeat";
 
@@ -972,6 +973,8 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
           </div>
         )}
       </div>
+
+      <PeachSwapPanel />
 
       <div className="glass rounded-2xl p-5">
         <h3 className="display text-sm font-bold mb-3 flex items-center gap-2" style={{ color: T.ink }}>

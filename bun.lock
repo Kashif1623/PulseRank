@@ -12,6 +12,7 @@
         "@circle-fin/smart-contract-platform": "^10.8.0",
         "@circle-fin/user-controlled-wallets": "^10.8.0",
         "@circle-fin/w3s-pw-web-sdk": "^1.1.11",
+        "@masterpeach/arc-aggregator-sdk": "1.4.1",
         "@openzeppelin/contracts": "5.1.0",
         "@openzeppelin/contracts-upgradeable": "5.1.0",
         "@tanstack/react-query": "^5.62.7",
@@ -368,6 +369,8 @@
     "@lit-labs/ssr-dom-shim": ["@lit-labs/ssr-dom-shim@1.6.0", "", {}, "sha512-VHb0ALPMTlgKjM6yIxxoQNnpKyUKLD04VzeQdsiXkMqkvYlAHxq9glGLmgbb889/1GsohSOAjvQYoiBppXFqrQ=="],
 
     "@lit/reactive-element": ["@lit/reactive-element@2.1.2", "", { "dependencies": { "@lit-labs/ssr-dom-shim": "^1.5.0" } }, "sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A=="],
+
+    "@masterpeach/arc-aggregator-sdk": ["@masterpeach/arc-aggregator-sdk@1.4.1", "", { "peerDependencies": { "viem": "^2.33.3" } }, "sha512-DAjk2gJLalcor1a/2O3tEJA+d6DppK8ueF6eaYdRzloAa9GhtbTfcYdMmLXBJ9EEfr/7b3GGnot2rhJFaIrLEw=="],
 
     "@metamask/eth-json-rpc-provider": ["@metamask/eth-json-rpc-provider@1.0.1", "", { "dependencies": { "@metamask/json-rpc-engine": "^7.0.0", "@metamask/safe-event-emitter": "^3.0.0", "@metamask/utils": "^5.0.1" } }, "sha512-whiUMPlAOrVGmX8aKYVPvlKyG4CpQXiNNyt74vE1xb5sPvmx5oA7B/kOi/JdBvhGQq97U1/AVdXEdk2zkP8qyA=="],
 

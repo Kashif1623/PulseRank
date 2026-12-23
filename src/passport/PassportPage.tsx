@@ -10,7 +10,7 @@ import { ExcludedCard, HeaderCard, PreRegCard, StreamsCard, T, VerifiedWorkCard,
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen px-4 py-6" style={{ background: "linear-gradient(180deg,#f0f9ff 0%,#e0f2fe 100%)" }}>
+    <div className="min-h-screen px-4 pt-6 pb-20" style={{ background: "linear-gradient(180deg,#f0f9ff 0%,#e0f2fe 100%)" }}>
       <div className="mx-auto max-w-xl space-y-3">
         <a href="/" className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: T.accent }}>
           <ArrowLeft size={13} /> PulseRank

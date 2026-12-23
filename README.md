@@ -68,6 +68,10 @@ Every agent entry surfaces an AI Inspector verdict generated entirely from live 
 **Event-Driven Candlestick Chart and Persistent Activity Feed**
 The Protocol Activity chart plots real on-chain events into daily candles: green for heartbeats, activations and completions, red for reclaims. The feed reads the contracts' event logs from their deployment blocks (never from block 0), remembers how far it has scanned, and keeps a local copy so a page refresh never empties the chart or the feed. Streams from previously deployed stream contracts stay in the history.
 
+### Swap EURC to USDC (Arc Mainnet)
+
+Funders who hold EURC can swap it to USDC from the funding form before creating a stream. You enter an amount and a slippage, see the live rate, the minimum you will receive, the route and the router address, then approve exactly that amount and swap. The panel works on Arc Mainnet only; on test networks it says so. Details and limits are in `docs/PEACH.md`.
+
 ### Agent Passport (V3)
 
 Every V3 agent gets a public page with a QR code (`/agent/<chainId>/<agentId>`) that shows what the agent has actually done, read from the chain when you open it: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status and work categories chosen by the paying client. Self-funded streams are kept out of the totals and listed separately, every figure links to the contract or transaction behind it, and the owner wallet's earlier onchain activity appears in its own labelled section. A new agent shows "New Agent - No verified work yet". See `docs/PASSPORT.md`. It is switched on per chain (currently Base Sepolia and Arc Testnet).
@@ -117,6 +121,7 @@ Optional variables (all public except where noted):
 |---|---|
 | `VITE_ALCHEMY_ARC_MAINNET_URL` or `VITE_ALCHEMY_API_KEY` | Alchemy as the primary RPC. The public Arc endpoint stays as the automatic fallback. Restrict the key to your domains in the Alchemy dashboard, because it is visible in the built site. |
 | `VITE_V3_STREAM_ADDRESS`, `VITE_V3_CHAIN_ID` | Optional. The deployed PulseStreamV3 and its chain (default 5042). When the address is set, the Agent Card tab shows an agent's live heartbeat status read from that contract; without it nothing about V3 is loaded. |
+| `VITE_PEACH_SWAP` | Optional kill switch. Set to `off` to hide the EURC to USDC swap panel. Unset means the panel is available on Arc Mainnet. |
 | `VITE_WALLETCONNECT_PROJECT_ID` | Free project ID from https://cloud.reown.com. Turns on mobile wallets (WalletConnect, QR code). Add your site's domain to that project's allowlist. Without it only browser-extension wallets are offered. |
 | `AGENT_PRIVATE_KEY` | Used only by the heartbeat runner script. Never `VITE_`-prefixed, never committed. Use a dedicated agent wallet holding a small amount of USDC for gas. |
 | `OWNER_PRIVATE_KEY` | Used only by `owner-ops` for treasury and ownership changes. Never `VITE_`-prefixed, never committed. |
