@@ -30,8 +30,15 @@ export interface ParsedStream {
   funder: string;
   startTime: number;
   lastHeartbeat: number;
+  durationSecs: number;
+  pausedDuration: number;
   mode: number;
   status: number;
+}
+
+/** A running stream that has used up its whole duration only waits to be settled; no heartbeat is expected any more. */
+export function hasEnded(s: Pick<ParsedStream, "startTime" | "durationSecs" | "pausedDuration">, nowSec: number): boolean {
+  return s.durationSecs > 0 && nowSec >= s.startTime + s.pausedDuration + s.durationSecs;
 }
 
 /** getStream comes back as an object or as a positional array depending on which reader cached it first. */
@@ -45,6 +52,7 @@ export function parseStream(id: number, raw: unknown): ParsedStream | null {
   return {
     id, agent: agent.toLowerCase(), funder: funder.toLowerCase(),
     startTime: Number(f("startTime", 5) ?? 0), lastHeartbeat: Number(f("lastHeartbeat", 6) ?? 0),
+    durationSecs: Number(f("durationSecs", 3) ?? 0), pausedDuration: Number(f("pausedDuration", 9) ?? 0),
     mode: Number(f("mode", 13) ?? 0), status: Number(f("status", 14) ?? 0),
   };
 }

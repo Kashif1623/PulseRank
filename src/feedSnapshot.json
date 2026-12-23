@@ -1,0 +1,223 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-23T10:47:13.422Z",
+ "addresses": [
+  "0xf2abae8d8d070d94f948bd86474dfdd5158b87f9",
+  "0x8f893D6ad7fa39C881468C556c279b56306C193B",
+  "0x6f617A19Bc676BffAb6ba857062c43d52f669613"
+ ],
+ "fromBlock": "29209925",
+ "toBlock": "37857479",
+ "events": [
+  {
+   "blockNumber": "30003135",
+   "logIndex": 1,
+   "ts": 1794052151000,
+   "id": "hb-0xc2a85069d483f169cd2411507821dc640b1dc1fc81f966eade33cd9dea4a5615-1",
+   "kind": "heartbeat",
+   "positive": true,
+   "label": "Heartbeat OK — Stream #4",
+   "detail": "Missed: 0"
+  },
+  {
+   "blockNumber": "30000292",
+   "logIndex": 1,
+   "ts": 1794050710000,
+   "id": "hb-0x854cf053c4c336c1b775d008a4778517b8a8df36b2a33aa47d8450152d52b61a-1",
+   "kind": "heartbeat",
+   "positive": true,
+   "label": "Heartbeat OK — Stream #4",
+   "detail": "Missed: 0"
+  },
+  {
+   "blockNumber": "29998942",
+   "logIndex": 2,
+   "ts": 1794050026000,
+   "id": "sa-0x3b22093fd18be8ba0b7615d466f633c435f38aec231f2c117bbd6de04039c063-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #4 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29998770",
+   "logIndex": 2,
+   "ts": 1794049939000,
+   "id": "sp-0x045647c0bcd6cd8678ce684e94de1025e49a21566ed626f9b4af4ccfe8ea0867-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #4 Proposed",
+   "detail": "Agent 0x2D25…5B0f"
+  },
+  {
+   "blockNumber": "29662341",
+   "logIndex": 2,
+   "ts": 1793878776000,
+   "id": "hb-0xe8db9d9ad811dfd6a34442fb62a9699af8eaf53c121f662e138b449c2fef7f6b-2",
+   "kind": "heartbeat",
+   "positive": true,
+   "label": "Heartbeat OK — Stream #3",
+   "detail": "Missed: 0"
+  },
+  {
+   "blockNumber": "29661112",
+   "logIndex": 1,
+   "ts": 1793878153000,
+   "id": "sa-0xefc0b4bf08e69cd78256ec2c186dcf14f3a5bb1f8455601bef01aa83cb7c4c23-1",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #3 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29572386",
+   "logIndex": 2,
+   "ts": 1793833194000,
+   "id": "sp-0x0ad2510c4b742a56acaad6ce17ce7eee986fe445e3196a37d5d1ee5780e8c52e-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #3 Proposed",
+   "detail": "Agent 0x9BE1…DaFE"
+  },
+  {
+   "blockNumber": "29571989",
+   "logIndex": 0,
+   "ts": 1793832994000,
+   "id": "sc-0xa43a7766fb0a35f818c77428f4534c27ef48cf832af861f6c4bd4209d589a470-0",
+   "kind": "completed",
+   "positive": true,
+   "label": "Stream #2 Completed",
+   "detail": "All funds settled"
+  },
+  {
+   "blockNumber": "29517916",
+   "logIndex": 3,
+   "ts": 1793805524000,
+   "id": "sa-0x33f77f9e1c27ad6a61229361e479b8bf9e6724c766a1fc9aff7d5bbf4b932a49-3",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #2 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29517916",
+   "logIndex": 2,
+   "ts": 1793805524000,
+   "id": "sp-0x33f77f9e1c27ad6a61229361e479b8bf9e6724c766a1fc9aff7d5bbf4b932a49-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #2 Proposed",
+   "detail": "Agent 0x8FAa…eA81"
+  },
+  {
+   "blockNumber": "29517764",
+   "logIndex": 0,
+   "ts": 1793805431000,
+   "id": "sc-0x1adfeb5c9f0d8a0ecabb236a27f45fcc88ee802677309dd777a2a09b7e9efa91-0",
+   "kind": "completed",
+   "positive": true,
+   "label": "Stream #1 Completed",
+   "detail": "All funds settled"
+  },
+  {
+   "blockNumber": "29509514",
+   "logIndex": 3,
+   "ts": 1793801088000,
+   "id": "sa-0x4271e8ae08d399e209d1099b9accf286e9bf9c45a9eb36a139ec9d6976e7a9c6-3",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #1 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29509514",
+   "logIndex": 2,
+   "ts": 1793801088000,
+   "id": "sp-0x4271e8ae08d399e209d1099b9accf286e9bf9c45a9eb36a139ec9d6976e7a9c6-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #1 Proposed",
+   "detail": "Agent 0x8FAa…eA81"
+  },
+  {
+   "blockNumber": "29489968",
+   "logIndex": 0,
+   "ts": 1793791183000,
+   "id": "sc-0xc7ce34195391f562134f85fc3e786c7be2d34e5e338e07eeb0748b44b7a8cd47-0",
+   "kind": "completed",
+   "positive": true,
+   "label": "Stream #3 Completed",
+   "detail": "All funds settled"
+  },
+  {
+   "blockNumber": "29488906",
+   "logIndex": 0,
+   "ts": 1793790645000,
+   "id": "sa-0x0b65d40c1a77e0123021851f1eb4a37daf2efdde93057290b010c30c2a92a5a7-0",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #3 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29488859",
+   "logIndex": 2,
+   "ts": 1793790622000,
+   "id": "sp-0x4edeec11cd1fbf843bca94e1dfa720395f6d92b6eb8e2ee2e77e3101dc8788fb-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #3 Proposed",
+   "detail": "Agent 0x8FAa…eA81"
+  },
+  {
+   "blockNumber": "29224998",
+   "logIndex": 1,
+   "ts": 1793656804000,
+   "id": "sc-0xf921143d09a9af701d74830f09677ccc4530dc34d610ca83da9741161ec9169c-1",
+   "kind": "completed",
+   "positive": true,
+   "label": "Stream #2 Completed",
+   "detail": "All funds settled"
+  },
+  {
+   "blockNumber": "29221002",
+   "logIndex": 0,
+   "ts": 1793654778000,
+   "id": "sa-0x2d8407a084d236fedc99e5a7fcf690ad990239d68b1b89003e69acb59de9757b-0",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #2 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29220939",
+   "logIndex": 2,
+   "ts": 1793654747000,
+   "id": "sp-0x3b73fac3bf793dacddb56fa3baaa6fa5addab995423ca90c216ff5d3bf746c90-2",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #2 Proposed",
+   "detail": "Agent 0x8FAa…eA81"
+  },
+  {
+   "blockNumber": "29212805",
+   "logIndex": 1,
+   "ts": 1793650623000,
+   "id": "sa-0x727b088c7c684d54804461df9fd70c795112b9540a9819debcdc7b27ad7fecd8-1",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #1 Activated",
+   "detail": "Agent accepted stream"
+  },
+  {
+   "blockNumber": "29211683",
+   "logIndex": 4,
+   "ts": 1793650055000,
+   "id": "sp-0xf4977b0fb59025890a167900c22430b829332133b9953fe82a607f2f9b6cdac0-4",
+   "kind": "task",
+   "positive": true,
+   "label": "Stream #1 Proposed",
+   "detail": "Agent 0x8FAa…eA81"
+  }
+ ]
+}

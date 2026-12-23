@@ -117,3 +117,10 @@ PulseStreamV2 deploy tx: `0xb0c99d4fba36a75b7fcf5d5f09309ca49d13f3eb99b34278bdf4
 - Base Sepolia (84532): V3 core `0x5289b8942fd8981fc85a6e56f09a1972307daf5c`; passport helpers in `contracts/deployments/passport-base-sepolia.json`.
 - Arc Testnet (5042002): V3 core `0xf4dff6518bf41d0e585a525dbbfb507d40c778ba`; passport helpers in `contracts/deployments/passport-arc-testnet.json`.
 - Throwaway test keys live in `.throwaway/` (git-ignored). Mainnet is deployed by the owner outside Arc Studio, after an independent audit.
+
+## Live Event Feed data (read this before changing feedScan.ts or redeploying)
+- `src/feedSnapshot.json` is the shipped history of the watched contracts (current stream, task contract, legacy streams). A visitor only reads the blocks after it. It is valid only for the exact contract list in `poolAddresses()`.
+- After any redeploy or `deploy:patch`, run `bun run feed:snapshot` (about 10 to 50 minutes, depending on how busy Arc's public RPC is) and commit the new file. `bun test tests/feed` fails while the snapshot does not match.
+- Arc's public RPC allows only a few requests per second and has no `eth_newFilter`. Never add `useWatchContractEvent` or per-event watchers: new events come from `src/liveFeed.ts` (one shared poller).
+- A 429 is waited out with the same range; never split ranges because of a rate limit.
+- Arc Mainnet declares Multicall3 in `src/config.ts` so wagmi batches reads. Keep polling intervals at 30 s or more.

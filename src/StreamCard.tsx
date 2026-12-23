@@ -340,7 +340,7 @@ function ReclaimButton({ streamId, onReclaimed }: { streamId: number; onReclaime
     functionName: "isTimedOut",
     args: [BigInt(streamId)],
     chainId: ARC_MAINNET_ID,
-    query: { refetchInterval: 15_000 },
+    query: { refetchInterval: 30_000 },
   });
 
   const { writeContract: cancel, isPending: cancelling } = useWriteContract();
@@ -514,7 +514,7 @@ function StreamPayout({ stream, onClaimed }: { stream: StreamData; onClaimed?: (
     functionName: "pendingPayouts",
     args: address ? [address] : undefined,
     chainId: ARC_MAINNET_ID,
-    query: { enabled: !!address && settled && (isAgent || isFunder), refetchInterval: 4_000 },
+    query: { enabled: !!address && settled && (isAgent || isFunder), refetchInterval: 6_000 },
   });
   const { writeContract, isPending: signing } = useWriteContract();
 
@@ -612,7 +612,7 @@ export function StreamCard({
     functionName: "getStream",
     args: [BigInt(initialStream.streamId)],
     chainId: ARC_MAINNET_ID,
-    query: { refetchInterval: 10_000, enabled: true },
+    query: { refetchInterval: 30_000, enabled: true },
   });
 
   // Merge live data over initial props, then apply optimistic overrides.

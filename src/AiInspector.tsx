@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { useReadContract } from "wagmi";
 import contractsJson from "./contracts.json";
+import { generateVerdict, type AiAnalysis } from "./ai/verdict";
+import { useAgentLive } from "./useAgentLive";
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
 const ARC_MAINNET_ID = 5042;
 const CONTRACTS = {
-  score:  contractsJson.contracts.PulseScoreV2.address  as `0x${string}`,
-  stream: contractsJson.contracts.PulseStreamV2.address as `0x${string}`,
+  score: contractsJson.contracts.PulseScoreV2.address as `0x${string}`,
 };
 
 const SCORE_ABI = [
@@ -24,237 +25,6 @@ const SCORE_ABI = [
     ],
   },
 ] as const;
-
-const STREAM_LIST_ABI = [
-  {
-    name: "agentStreams", type: "function", stateMutability: "view",
-    inputs: [{ name: "agent", type: "address" }, { name: "idx", type: "uint256" }],
-    outputs: [{ type: "uint256" }],
-  },
-] as const;
-
-const STREAM_DETAIL_ABI = [
-  {
-    name: "getStream", type: "function", stateMutability: "view",
-    inputs: [{ name: "streamId", type: "uint256" }],
-    outputs: [
-      { name: "funder",              type: "address" },
-      { name: "agent",               type: "address" },
-      { name: "totalAmount",         type: "uint256" },
-      { name: "durationSecs",        type: "uint256" },
-      { name: "ratePerSecX18",       type: "uint256" },
-      { name: "startTime",           type: "uint256" },
-      { name: "lastHeartbeat",       type: "uint256" },
-      { name: "earnedAmount",        type: "uint256" },
-      { name: "pausedAt",            type: "uint256" },
-      { name: "pausedDuration",      type: "uint256" },
-      { name: "missedHeartbeats",    type: "uint256" },
-      { name: "lastMissCheckpoint",  type: "uint256" },
-      { name: "taskId",              type: "uint256" },
-      { name: "mode",                type: "uint8"   },
-      { name: "status",              type: "uint8"   },
-    ],
-  },
-] as const;
-
-const IS_TIMED_OUT_ABI = [
-  {
-    name: "isTimedOut", type: "function", stateMutability: "view",
-    inputs: [{ name: "streamId", type: "uint256" }],
-    outputs: [{ type: "bool" }],
-  },
-] as const;
-
-// Mode heartbeat+grace in seconds
-const MODE_BUFFER: Record<number, number> = { 1: 900, 2: 3600, 3: 10800 };
-
-// ── AI verdict engine (pure client-side) ────────────────────────────────────
-
-export interface AiAnalysis {
-  status: string;
-  statusColor: "green" | "yellow" | "red";
-  summary: string;
-  recommendation: string;
-  confidence: number; // 0-100
-  signals: { label: string; value: string; sentiment: "positive" | "neutral" | "negative" }[];
-}
-
-interface EngineInput {
-  score: number;
-  tier: string;
-  success: number;
-  failed: number;
-  disputesAgainst: number;
-  disputesWon: number;
-  lastHeartbeatSec: number;  // unix seconds, 0 if unknown
-  missedHeartbeats: number;
-  isTimedOut: boolean;
-  mode: number;              // 0 if no stream
-  streamStatus: number;      // 0-5, -1 if no stream
-  nowSec: number;
-}
-
-function generateVerdict(inp: EngineInput): AiAnalysis {
-  const {
-    score, tier, success, failed, disputesAgainst, disputesWon,
-    lastHeartbeatSec, missedHeartbeats, isTimedOut, mode, streamStatus, nowSec,
-  } = inp;
-
-  const total = success + failed;
-  const winRate = total > 0 ? success / total : null;
-  const hbAge = lastHeartbeatSec > 0 ? nowSec - lastHeartbeatSec : null;
-  const buffer = MODE_BUFFER[mode] ?? 3600;
-  const hasActiveStream = streamStatus === 1; // Active
-  const hasPausedStream = streamStatus === 2; // Paused
-
-  // ── Score health ───────────────────────────────────────────────────────────
-  let scoreHealth: "strong" | "moderate" | "weak" | "unproven";
-  if (score >= 800)      scoreHealth = "strong";
-  else if (score >= 500) scoreHealth = "moderate";
-  else if (score > 0)    scoreHealth = "weak";
-  else                   scoreHealth = "unproven";
-
-  // ── Heartbeat health ───────────────────────────────────────────────────────
-  let hbHealth: "healthy" | "lagging" | "critical" | "dead" | "idle";
-  if (isTimedOut)                                     hbHealth = "dead";
-  else if (hbAge === null || !hasActiveStream)         hbHealth = "idle";
-  else if (hbAge < buffer * 0.5)                      hbHealth = "healthy";
-  else if (hbAge < buffer * 0.85)                     hbHealth = "lagging";
-  else                                                 hbHealth = "critical";
-
-  // ── Win-rate health ────────────────────────────────────────────────────────
-  let perfHealth: "excellent" | "good" | "fair" | "poor" | "unknown";
-  if (winRate === null)       perfHealth = "unknown";
-  else if (winRate >= 0.90)   perfHealth = "excellent";
-  else if (winRate >= 0.75)   perfHealth = "good";
-  else if (winRate >= 0.50)   perfHealth = "fair";
-  else                        perfHealth = "poor";
-
-  // ── Dispute flag ──────────────────────────────────────────────────────────
-  const disputeFlag = disputesAgainst > disputesWon && disputesAgainst > 0;
-
-  // ── Derive overall status ─────────────────────────────────────────────────
-  let statusColor: AiAnalysis["statusColor"];
-  let status: string;
-  if (hbHealth === "dead") {
-    statusColor = "red";   status = "DEAD";
-  } else if (hbHealth === "critical" || perfHealth === "poor" || disputeFlag) {
-    statusColor = "red";   status = "AT RISK";
-  } else if (hbHealth === "lagging" || scoreHealth === "weak" || perfHealth === "fair") {
-    statusColor = "yellow"; status = "NEEDS ATTENTION";
-  } else if (scoreHealth === "unproven" && hbHealth === "idle") {
-    statusColor = "yellow"; status = "UNVERIFIED";
-  } else if (scoreHealth === "strong" && (hbHealth === "healthy" || hbHealth === "idle") && (winRate === null || winRate >= 0.5)) {
-    statusColor = "green";  status = "TRUSTED";
-  } else {
-    statusColor = "green";  status = "ACTIVE";
-  }
-
-  // ── Summary sentence ──────────────────────────────────────────────────────
-  const summaries: Record<string, string[]> = {
-    dead:     [
-      `Agent is unresponsive — heartbeat timed out${missedHeartbeats > 0 ? ` (${missedHeartbeats} missed)` : ""}. Funds are eligible for reclaim.`,
-      `No heartbeat signal detected. Stream can be terminated and USDC returned to funder.`,
-    ],
-    critical: [
-      `Heartbeat is ${hbAge ? Math.round(hbAge / 60) + "m" : "?"} overdue. Agent must check in immediately to avoid penalty.`,
-      `Score is ${score}/1000 with ${failed} failed streams — reliability is declining.`,
-    ],
-    lagging:  [
-      `Last heartbeat was ${hbAge ? Math.round(hbAge / 60) + " minutes ago" : "recent"}. Activity is present but slowing.`,
-      `Agent is ${tier} tier with ${success} completed streams. Monitor for missed intervals.`,
-    ],
-    atRisk:   [
-      `Win rate is ${winRate !== null ? (winRate * 100).toFixed(0) + "%" : "unknown"} across ${total} streams — performance below expectations.`,
-      `${disputesAgainst} dispute${disputesAgainst !== 1 ? "s" : ""} resolved against this agent. Caution advised.`,
-    ],
-    healthy:  [
-      `Agent is performing strongly — score ${score}/1000 (${tier}), ${success} successful streams, heartbeat on schedule.`,
-      `${tier} tier agent with ${success} completions and a ${winRate !== null ? (winRate * 100).toFixed(0) + "%" : "solid"} success rate. Highly reliable.`,
-    ],
-    unverified: [
-      `No streams completed yet. Agent is registered but awaiting first engagement.`,
-      `Newly registered agent — no performance history on-chain. Review profile before funding.`,
-    ],
-  };
-
-  let summaryKey: keyof typeof summaries;
-  if (hbHealth === "dead")              summaryKey = "dead";
-  else if (hbHealth === "critical")     summaryKey = "critical";
-  else if (hbHealth === "lagging")      summaryKey = "lagging";
-  else if (inp.failed > inp.success || disputeFlag) summaryKey = "atRisk";
-  else if (scoreHealth === "unproven")  summaryKey = "unverified";
-  else                                  summaryKey = "healthy";
-
-  const summaryArr = summaries[summaryKey];
-  const summary = summaryArr[Math.abs(score + missedHeartbeats) % summaryArr.length];
-
-  // ── Recommendation ────────────────────────────────────────────────────────
-  let recommendation: string;
-  if (hbHealth === "dead") {
-    recommendation = "Call cancelTimedOutStream() to reclaim unspent USDC and slash the agent's score.";
-  } else if (hbHealth === "critical") {
-    recommendation = "Agent should send a heartbeat within the next few minutes to avoid a reclaim penalty.";
-  } else if (hbHealth === "lagging") {
-    recommendation = "Monitor closely. If heartbeat is not sent before the grace period ends, funds can be reclaimed.";
-  } else if (perfHealth === "poor") {
-    recommendation = `Low win rate (${winRate !== null ? (winRate * 100).toFixed(0) + "%" : "unknown"}) — consider withholding new streams until the agent improves reliability.`;
-  } else if (disputeFlag) {
-    recommendation = `${disputesAgainst} unresolved dispute(s). Review agent history before committing further USDC.`;
-  } else if (hasPausedStream) {
-    recommendation = "Stream is paused. Unpause when ready to resume heartbeat tracking and fund accrual.";
-  } else if (scoreHealth === "unproven") {
-    recommendation = "Start with a small stream to build trust. Increase funding after the first successful completion.";
-  } else if (scoreHealth === "moderate") {
-    recommendation = `Agent is building reputation (${score}/1000). Completing more streams will advance to the next tier.`;
-  } else {
-    recommendation = `${tier} tier agent with a strong track record. Safe to engage for new streams.`;
-  }
-
-  // ── Confidence ────────────────────────────────────────────────────────────
-  let confidence = 50;
-  if (total >= 10)       confidence += 20;
-  else if (total >= 3)   confidence += 10;
-  if (score >= 700)      confidence += 15;
-  if (disputesAgainst === 0) confidence += 10;
-  if (hbHealth === "healthy") confidence += 10;
-  if (hbHealth === "dead" || hbHealth === "critical") confidence = Math.max(confidence, 85);
-  confidence = Math.min(100, confidence);
-
-  // ── Signals ───────────────────────────────────────────────────────────────
-  const signals: AiAnalysis["signals"] = [
-    {
-      label: "Reputation Score",
-      value: `${score} / 1000 (${tier})`,
-      sentiment: scoreHealth === "strong" ? "positive" : scoreHealth === "unproven" ? "neutral" : scoreHealth === "moderate" ? "neutral" : "negative",
-    },
-    {
-      label: "Stream Win Rate",
-      value: winRate !== null ? `${(winRate * 100).toFixed(0)}% (${success}W / ${failed}L)` : "No streams yet",
-      sentiment: perfHealth === "excellent" || perfHealth === "good" ? "positive" : perfHealth === "unknown" ? "neutral" : "negative",
-    },
-    {
-      label: "Heartbeat Status",
-      value: hbHealth === "idle" ? "No active stream"
-           : hbHealth === "dead" ? `Timed out (${missedHeartbeats} missed)`
-           : hbHealth === "healthy" ? `On schedule (${hbAge ? Math.round(hbAge / 60) + "m ago" : "recent"})`
-           : hbHealth === "lagging" ? `Lagging — ${hbAge ? Math.round(hbAge / 60) + "m ago" : "?"}`
-           : `Critical — ${hbAge ? Math.round(hbAge / 60) + "m overdue" : "overdue"}`,
-      sentiment: hbHealth === "healthy" || hbHealth === "idle" ? "positive"
-               : hbHealth === "lagging" ? "neutral"
-               : "negative",
-    },
-    {
-      label: "Disputes",
-      value: disputesAgainst === 0
-        ? "None"
-        : `${disputesAgainst} against / ${disputesWon} won`,
-      sentiment: disputesAgainst === 0 ? "positive" : disputesWon >= disputesAgainst ? "neutral" : "negative",
-    },
-  ];
-
-  return { status, statusColor, summary, recommendation, confidence, signals };
-}
 
 // ── AiInspector component ─────────────────────────────────────────────────────
 
@@ -275,64 +45,29 @@ export function AiInspector({ agentOwner, agentName, compact = false }: Props) {
     functionName: "getStats",
     args: [agentOwner as `0x${string}`],
     chainId: ARC_MAINNET_ID,
-    query: { enabled: !!agentOwner, refetchInterval: 30_000 },
+    query: { enabled: !!agentOwner, refetchInterval: 60_000 },
   });
-
-  const { data: streamId0 } = useReadContract({
-    address: CONTRACTS.stream, abi: STREAM_LIST_ABI,
-    functionName: "agentStreams",
-    args: [agentOwner as `0x${string}`, 0n],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!agentOwner, refetchInterval: 15_000 },
-  });
-
-  const { data: streamRaw } = useReadContract({
-    address: CONTRACTS.stream, abi: STREAM_DETAIL_ABI,
-    functionName: "getStream",
-    args: [streamId0 as bigint ?? 0n],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!streamId0, refetchInterval: 15_000 },
-  });
-
-  const { data: timedOut } = useReadContract({
-    address: CONTRACTS.stream, abi: IS_TIMED_OUT_ABI,
-    functionName: "isTimedOut",
-    args: [streamId0 as bigint ?? 0n],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!streamId0, refetchInterval: 15_000 },
-  });
+  // The same shared stream read the leaderboard uses (one request for every row, not three per row).
+  const live = useAgentLive([]);
 
   const analysis = useMemo<AiAnalysis | null>(() => {
     if (!statsRaw) return null;
     const sr = statsRaw as readonly unknown[];
-    const score = Number(sr[0]);
-    const tier = sr[1] as string;
-    const success = Number(sr[2]);
-    const failed  = Number(sr[3]);
-    const disputesAgainst = Number(sr[4]);
-    const disputesWon     = Number(sr[5]);
-
-    let lastHeartbeatSec = 0;
-    let missedHeartbeats = 0;
-    let mode = 0;
-    let streamStatus = -1;
-
-    if (streamRaw) {
-      type SF = { lastHeartbeat: bigint; missedHeartbeats: bigint; mode: number; status: number };
-      const s = (streamRaw as unknown) as SF;
-      lastHeartbeatSec = Number(s.lastHeartbeat);
-      missedHeartbeats = Number(s.missedHeartbeats);
-      mode = Number(s.mode);
-      streamStatus = Number(s.status);
-    }
-
+    const state = live.forOwner(agentOwner);
+    const outcomes = live.outcomesFor(agentOwner);
+    const running = state.activeStreamId !== null;
     return generateVerdict({
-      score, tier, success, failed, disputesAgainst, disputesWon,
-      lastHeartbeatSec, missedHeartbeats,
-      isTimedOut: timedOut === true,
-      mode, streamStatus, nowSec,
+      score: Number(sr[0]), tier: sr[1] as string,
+      success: Number(sr[2]), failed: Number(sr[3]),
+      disputesAgainst: Number(sr[4]), disputesWon: Number(sr[5]),
+      lastHeartbeatSec: state.lastHeartbeat, missedHeartbeats: 0,
+      isTimedOut: state.state === "timedout",
+      mode: 0, streamStatus: running ? 1 : -1, nowSec,
+      hbState: !running ? "idle"
+        : state.state === "timedout" ? "timedOut" : state.state === "critical" ? "atRisk" : state.state === "warn" ? "dueSoon" : "live",
+      completed: outcomes.completed, reclaimed: outcomes.reclaimed, streamEnded: state.awaitingSettlement,
     });
-  }, [statsRaw, streamRaw, timedOut, nowSec]);
+  }, [statsRaw, live, agentOwner, nowSec]);
 
   if (!analysis) return null;
 

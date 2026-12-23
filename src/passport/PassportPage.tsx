@@ -17,6 +17,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         </a>
         <h1 className="text-lg font-semibold" style={{ color: T.ink }}>Agent Passport</h1>
         {children}
+        <footer className="pt-2 text-center">
+          <a href="https://studio.arc.io" target="_blank" rel="noopener noreferrer" className="text-xs" style={{ color: T.subtle }}>Built with Arc Studio</a>
+        </footer>
       </div>
     </div>
   );

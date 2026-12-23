@@ -77,7 +77,7 @@ export function readClient(chainId: number): PublicClient {
     nativeCurrency: { name: meta.nativeCurrency.symbol, symbol: meta.nativeCurrency.symbol, decimals: meta.nativeCurrency.decimals },
     rpcUrls: { default: { http: [...meta.rpcUrls] } },
   });
-  const c = createPublicClient({ chain, transport: http(meta.rpcUrls[0]) }) as PublicClient;
+  const c = createPublicClient({ chain, transport: http(meta.rpcUrls[0], { batch: { wait: 20 } }) }) as PublicClient;
   clients.set(chainId, c);
   return c;
 }

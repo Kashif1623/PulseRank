@@ -3,6 +3,7 @@ import { useReadContracts, useReadContract } from "wagmi";
 import { X, Search, GripVertical } from "lucide-react";
 import contractsJson from "./contracts.json";
 import { PulseChat } from "./ai/PulseChat";
+import { hasEnded } from "./streamVersions";
 
 // ── PulseRank brand avatar (inline SVG, no external asset needed) ─────────────
 function PulseAvatar({ size = 32 }: { size?: number }) {
@@ -169,11 +170,11 @@ function AgentInspector() {
   const successCount = statsRaw ? Number(statsRaw[2]) : 0;
   const failedCount  = statsRaw ? Number(statsRaw[3]) : 0;
   const totalStreams  = successCount + failedCount;
-  const winRate      = totalStreams > 0 ? Math.round((successCount / totalStreams) * 100) : null;
 
   interface AgentStream {
     streamId: number; lastHeartbeat: number; status: number;
     mode: number; totalAmount: bigint; earnedAmount: bigint;
+    startTime: number; durationSecs: number; pausedDuration: number;
   }
 
   const agentStreams: AgentStream[] = (streamsRaw ?? []).flatMap((r, i) => {
@@ -188,13 +189,24 @@ function AgentInspector() {
       mode:         Number(d[13]),
       totalAmount:  d[2] as bigint,
       earnedAmount: d[7] as bigint,
+      startTime:      Number(d[5]),
+      durationSecs:   Number(d[3]),
+      pausedDuration: Number(d[9]),
     }];
   });
+
+  // Settled streams are real completed work, but the v2.3 score contract never counts them as successes.
+  const completedStreams = agentStreams.filter(s => s.status === 3).length;
+  const winSuccess = Math.max(successCount, completedStreams);
+  const winTotal   = winSuccess + failedCount;
+  const winRate    = winTotal > 0 ? Math.round((winSuccess / winTotal) * 100) : null;
 
   const activeStreams: AgentStream[] = agentStreams.filter(s => s.status === 1);
   const [nowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
 
-  const isAlive: boolean = activeStreams.some((s: AgentStream) => {
+  // A stream that has used up its whole duration expects no more heartbeats, so it is neither alive nor dead.
+  const runningStreams = activeStreams.filter((s: AgentStream) => !hasEnded(s, nowSec));
+  const isAlive: boolean = runningStreams.some((s: AgentStream) => {
     const buf = MODE_BUFFER[s.mode] ?? 3600;
     return nowSec - s.lastHeartbeat < buf;
   });
@@ -362,7 +374,8 @@ export function AiWidget() {
     setIsDragging(false);
   }, []);
 
-  const defaultRight  = 20;
+  // Phones: a smaller button closer to the edge, so it covers less of the page (and never the chart header).
+  const defaultRight  = typeof window !== "undefined" && window.innerWidth < 640 ? 12 : 20;
   // Above the "Built with Arc Studio" badge, and on phones also above the fixed bottom tab bar (56 px + safe area).
   const defaultBottom = typeof window !== "undefined" && window.innerWidth < 640 ? 148 : 96;
 
@@ -376,7 +389,7 @@ export function AiWidget() {
         onPointerUp={onPointerUp}
         onClick={() => setOpen(o => !o)}
         data-ai-fab
-        className="fixed w-14 h-14 rounded-full shadow-2xl flex items-center justify-center select-none"
+        className="fixed w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-2xl flex items-center justify-center select-none"
         style={{
           right:     defaultRight - pos.x,
           bottom:    defaultBottom - pos.y,

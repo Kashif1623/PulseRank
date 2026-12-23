@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 import { useReadContract, useReadContracts } from "wagmi";
 import { loadCachedEvents } from "./feedScan";
-import { CURRENT_STREAM, parseStream, type ParsedStream } from "./streamVersions";
+import { CURRENT_STREAM, hasEnded, parseStream, type ParsedStream } from "./streamVersions";
 import type { FeedEvent } from "./ActivityFeed";
 import {
   DEFAULT_MODE_TIMING, heartbeatStatus, looksAutomated, onTimeStreak, type HeartbeatRisk,
@@ -45,11 +45,16 @@ export interface AgentLive {
   lastHeartbeat: number;
   streak: number;
   automated: boolean;
+  /** A stream ran its full duration and is only waiting to be settled. It is not "at risk" or "timed out". */
+  awaitingSettlement: boolean;
 }
 
-export function useAgentLive(feedEvents: FeedEvent[]): { forOwner: (owner: string) => AgentLive } {
+/** What an agent's streams actually ended as (status Completed or Reclaimed), among the streams read. */
+export interface AgentOutcomes { completed: number; reclaimed: number }
+
+export function useAgentLive(feedEvents: FeedEvent[]): { forOwner: (owner: string) => AgentLive; outcomesFor: (owner: string) => AgentOutcomes } {
   const { data: next } = useReadContract({
-    address: STREAM, abi: NEXT_ABI, functionName: "nextStreamId", chainId: ARC, query: { refetchInterval: 20_000 },
+    address: STREAM, abi: NEXT_ABI, functionName: "nextStreamId", chainId: ARC, query: { refetchInterval: 30_000 },
   });
   const total = next ? Number(next) - 1 : 0;
   const ids = useMemo(() => {
@@ -59,7 +64,7 @@ export function useAgentLive(feedEvents: FeedEvent[]): { forOwner: (owner: strin
 
   const { data: raw } = useReadContracts({
     contracts: ids.map(id => ({ address: STREAM, abi: GET_ABI, functionName: "getStream", args: [BigInt(id)], chainId: ARC })),
-    query: { enabled: ids.length > 0, refetchInterval: 15_000 },
+    query: { enabled: ids.length > 0, refetchInterval: 30_000 },
   });
   const { data: modeRaw } = useReadContracts({
     contracts: [1, 2, 3].map(m => ({ address: STREAM, abi: MODE_ABI, functionName: "getModeConfig", args: [m], chainId: ARC })),
@@ -100,19 +105,28 @@ export function useAgentLive(feedEvents: FeedEvent[]): { forOwner: (owner: strin
   const forOwner = (owner: string): AgentLive => {
     const o = owner.toLowerCase();
     const mine = streams.filter(s => s.agent === o);
-    // Prefer the running stream; otherwise report the idle state.
-    const active = mine.filter(s => s.status === 1).sort((a, b) => b.id - a.id)[0];
-    if (!active) return { state: "idle", activeStreamId: null, lastHeartbeat: 0, streak: 0, automated: false };
+    const now = Math.floor(Date.now() / 1000);
+    // Prefer the stream that is still running; one that used up its whole duration only waits for settlement.
+    const running = mine.filter(s => s.status === 1).sort((a, b) => b.id - a.id);
+    const active = running.find(s => !hasEnded(s, now));
+    if (!active) {
+      return { state: "idle", activeStreamId: null, lastHeartbeat: 0, streak: 0, automated: false, awaitingSettlement: running.length > 0 };
+    }
     const t = timingFor(active.mode);
     const hb = heartbeatsByStream.get(active.id) ?? [];
-    const now = Math.floor(Date.now() / 1000);
     return {
       state: heartbeatStatus(now, active.lastHeartbeat, t).risk,
       activeStreamId: active.id,
       lastHeartbeat: active.lastHeartbeat,
       streak: onTimeStreak(hb, active.startTime, t),
       automated: looksAutomated(hb, t),
+      awaitingSettlement: false,
     };
   };
-  return { forOwner };
+  const outcomesFor = (owner: string): AgentOutcomes => {
+    const o = owner.toLowerCase();
+    const mine = streams.filter(s => s.agent === o);
+    return { completed: mine.filter(s => s.status === 3).length, reclaimed: mine.filter(s => s.status === 4).length };
+  };
+  return { forOwner, outcomesFor };
 }

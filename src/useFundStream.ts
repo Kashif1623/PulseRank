@@ -69,7 +69,7 @@ export function useFundStream(input: FundInput, onProposed?: () => void) {
   const { data: usdcBalance, refetch: refetchUsdc } = useReadContract({
     address: USDC_ADDRESS, abi: erc20Abi, functionName: "balanceOf",
     args: address ? [address] : undefined, chainId: ARC_MAINNET_CHAIN_ID,
-    query: { enabled: !!address, refetchInterval: 15_000 },
+    query: { enabled: !!address, refetchInterval: 30_000 },
   });
   const shortfall = validBudget && usdcBalance !== undefined && usdcBalance < totalAmount ? totalAmount - usdcBalance : 0n;
   const insufficient = shortfall > 0n;

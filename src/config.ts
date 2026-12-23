@@ -36,6 +36,10 @@ export const arcMainnet = defineChain({
   // Public endpoint only: this is what wallets see when adding the chain, so it never carries a key.
   rpcUrls: { default: { http: [ARC_PUBLIC_RPC] } },
   blockExplorers: { default: { name: 'Arc Explorer', url: 'https://explorer.arc.io' } },
+  // Multicall3 is deployed at the canonical address on Arc Mainnet. Declaring it lets wagmi batch the many small
+  // contract reads of one page into a single eth_call instead of one request each (the public RPC allows only a
+  // few requests per second).
+  contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11', blockCreated: 0 } },
 })
 
 // Pre-register chain RPC URLs so trace events show correct chain names immediately

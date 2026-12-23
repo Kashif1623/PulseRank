@@ -1,11 +1,13 @@
 import { useState, useCallback, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from "react";
-import { usePublicClient, useWatchContractEvent, useReadContract, useReadContracts } from "wagmi";
+import { usePublicClient, useReadContract, useReadContracts } from "wagmi";
 import { Activity, Zap, CheckCircle, AlertTriangle } from "lucide-react";
 import {
-  STREAM_ADDR, TASK_ADDR, STREAM_EVENTS_ABI, TASK_EVENTS_ABI,
-  loadCachedEvents, saveCachedEvents, mergeEvents, runFeedScan, subscribeScan, shortAddr,
+  STREAM_ADDR, compareFeedEvents,
+  loadCachedEvents, saveCachedEvents, mergeEvents, runFeedScan, subscribeScan,
   type ScanProgress,
 } from "./feedScan";
+import { subscribeLive } from "./liveFeed";
+import { feedStatusText, formatFeedTime } from "./feedFormat";
 import { parseStream } from "./streamVersions";
 
 const ARC_MAINNET_ID = 5042;
@@ -39,6 +41,8 @@ export type FeedEvent = {
   ts:       number;
   positive: boolean;
   blockNumber?: bigint;
+  /** Position inside the block, used with blockNumber for exact ordering. */
+  logIndex?: number;
 };
 
 const T = {
@@ -70,9 +74,7 @@ export interface ActivityFeedHandle {
 export const ActivityFeed = forwardRef<ActivityFeedHandle, Props>(function ActivityFeed({ onEvent }, ref) {
   // Hydrate from localStorage on mount so events survive page refresh
   const [events, setEvents]         = useState<FeedEvent[]>(() => loadCachedEvents());
-  const [scan, setScan]             = useState<ScanProgress>({ phase: "recent", coveredFrom: null, latest: null, daysLoaded: null });
-  // Stable base timestamp for seed events — initialised once, never mutated.
-  const [baseTs]                    = useState(() => 1_000_000_000_000); // fixed epoch, not Date.now()
+  const [scan, setScan]             = useState<ScanProgress>({ phase: "recent", coveredFrom: null, latest: null, daysLoaded: null, complete: false });
   const startedRef                  = useRef(false);
   const client                      = usePublicClient({ chainId: ARC_MAINNET_ID });
 
@@ -169,139 +171,23 @@ export const ActivityFeed = forwardRef<ActivityFeedHandle, Props>(function Activ
     });
   }, [stateEvents, onEvent]);
 
-  // ── On-chain fallback: derive seed events from nextStreamId during render ───
-  // This is intentionally a derived value (not an effect) so it never triggers
-  // cascading renders. Seeds are only visible when logs and live watchers found nothing.
-  const streamCount = nextStreamIdRaw !== undefined ? Math.max(0, Number(nextStreamIdRaw) - 1) : 0;
-  const seedEvents = useMemo<FeedEvent[]>(() => {
-    if (scan.phase === "recent" || streamCount === 0 || events.length > 0 || stateEvents.length > 0) return [];
-    return Array.from({ length: Math.min(streamCount, 5) }, (_, i) => ({
-      id:       `seed-stream-${i + 1}`,
-      kind:     "task" as const,
-      positive: true,
-      label:    `Stream #${i + 1} detected on-chain`,
-      detail:   "Synthesised from contract state",
-      ts:       baseTs - (i + 1) * 60_000,
-    }));
-  }, [scan.phase, streamCount, events.length, stateEvents.length, baseTs]);
-
-  // ── Live watchers ─────────────────────────────────────────────────────────────
-
-  useWatchContractEvent({
-    address: STREAM_ADDR, abi: STREAM_EVENTS_ABI,
-    eventName: "HeartbeatSent", chainId: ARC_MAINNET_ID,
-    onLogs(logs) {
-      logs.forEach(log => {
-        const { streamId, missedHeartbeats, timestamp } = log.args;
-        push({
-          id:       `hb-${log.transactionHash}-${log.logIndex}`,
-          kind:     "heartbeat", positive: true,
-          label:    `Heartbeat OK — Stream #${streamId?.toString() ?? "?"}`,
-          detail:   `Missed: ${missedHeartbeats?.toString() ?? "0"}`,
-          ts:       Number(timestamp ?? 0n) * 1000 || Date.now(),
-          blockNumber: log.blockNumber ?? undefined,
-        });
-      });
-    },
-  });
-
-  useWatchContractEvent({
-    address: STREAM_ADDR, abi: STREAM_EVENTS_ABI,
-    eventName: "StreamCompleted", chainId: ARC_MAINNET_ID,
-    onLogs(logs) {
-      logs.forEach(log => {
-        const { streamId } = log.args;
-        push({
-          id: `sc-${log.transactionHash}-${log.logIndex}`,
-          kind: "completed", positive: true,
-          label: `Stream #${streamId?.toString() ?? "?"} Completed`,
-          detail: "All funds settled", ts: Date.now(),
-          blockNumber: log.blockNumber ?? undefined,
-        });
-      });
-    },
-  });
-
-  useWatchContractEvent({
-    address: STREAM_ADDR, abi: STREAM_EVENTS_ABI,
-    eventName: "StreamReclaimed", chainId: ARC_MAINNET_ID,
-    onLogs(logs) {
-      logs.forEach(log => {
-        const { streamId, keeper } = log.args;
-        push({
-          id: `sr-${log.transactionHash}-${log.logIndex}`,
-          kind: "reclaimed", positive: false,
-          label: `Stream #${streamId?.toString() ?? "?"} Reclaimed`,
-          detail: `Keeper: ${keeper ? shortAddr(keeper) : "?"}`,
-          ts: Date.now(), blockNumber: log.blockNumber ?? undefined,
-        });
-      });
-    },
-  });
-
-  useWatchContractEvent({
-    address: TASK_ADDR, abi: TASK_EVENTS_ABI,
-    eventName: "TaskCreated", chainId: ARC_MAINNET_ID,
-    onLogs(logs) {
-      logs.forEach(log => {
-        const { taskId, agent } = log.args;
-        push({
-          id: `tc-${log.transactionHash}-${log.logIndex}`,
-          kind: "task", positive: true,
-          label: `Task #${taskId?.toString() ?? "?"} Created`,
-          detail: `Agent ${agent ? shortAddr(agent) : "?"}`,
-          ts: Date.now(), blockNumber: log.blockNumber ?? undefined,
-        });
-      });
-    },
-  });
-
-  useWatchContractEvent({
-    address: STREAM_ADDR, abi: STREAM_EVENTS_ABI,
-    eventName: "StreamActivated", chainId: ARC_MAINNET_ID,
-    onLogs(logs) {
-      logs.forEach(log => {
-        push({
-          id: `sa-${log.transactionHash}-${log.logIndex}`,
-          kind: "task", positive: true,
-          label: `Stream #${log.args.streamId?.toString() ?? "?"} Activated`,
-          detail: "Agent accepted stream", ts: Date.now(),
-          blockNumber: log.blockNumber ?? undefined,
-        });
-      });
-    },
-  });
-
-  useWatchContractEvent({
-    address: STREAM_ADDR, abi: STREAM_EVENTS_ABI,
-    eventName: "StreamProposed", chainId: ARC_MAINNET_ID,
-    onLogs(logs) {
-      logs.forEach(log => {
-        const { streamId, agent } = log.args;
-        push({
-          id: `sp-${log.transactionHash}-${log.logIndex}`,
-          kind: "task", positive: true,
-          label: `Stream #${streamId?.toString() ?? "?"} Proposed`,
-          detail: agent ? `Agent ${shortAddr(agent)}` : "New stream", ts: Date.now(),
-          blockNumber: log.blockNumber ?? undefined,
-        });
-      });
-    },
-  });
+  // ── Live events ───────────────────────────────────────────────────────────────
+  // One shared poller for every feed on the page (see liveFeed.ts), instead of one filter watcher per event type.
+  useEffect(() => {
+    if (!client) return;
+    return subscribeLive(client, evs => evs.forEach(push));
+  }, [client, push]);
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
-  const displayEvents = useMemo(() => {
-    const dup = (st: FeedEvent) => events.some(e => e.label === st.label && Math.abs(e.ts - st.ts) < 2_000);
-    const merged = [...events, ...stateEvents.filter(st => !dup(st))].sort((x, y) => y.ts - x.ts);
-    return merged.length > 0 ? merged : seedEvents;
-  }, [events, stateEvents, seedEvents]);
+  // Chain events are ordered strictly by block number, then log index (newest first). The contract-state
+  // events only fill in while no chain event is known yet, so the two kinds are never interleaved by time.
+  const displayEvents = useMemo(
+    () => (events.length > 0 ? [...events].sort(compareFeedEvents) : [...stateEvents].sort(compareFeedEvents)),
+    [events, stateEvents],
+  );
 
-  const statusText =
-    scan.phase === "recent"   ? "Scanning recent blocks…"
-    : scan.phase === "retrying" ? "RPC is busy. Retrying shortly; loaded events stay visible."
-    : scan.phase === "backfill" ? `Loaded the last ${scan.daysLoaded !== null ? Math.max(1, Math.round(scan.daysLoaded)) : "few"} days. Loading older history…`
-    : null;
+  const statusText = feedStatusText(scan);
 
   if (displayEvents.length === 0) {
     return (
@@ -341,7 +227,7 @@ export const ActivityFeed = forwardRef<ActivityFeedHandle, Props>(function Activ
               <div className="text-xs truncate"               style={{ color: T.subtle }}>{ev.detail}</div>
             </div>
             <div className="text-xs shrink-0 tabular-nums" style={{ color: T.subtle }}>
-              {new Date(ev.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              {formatFeedTime(ev.ts)}
             </div>
           </div>
         ))}

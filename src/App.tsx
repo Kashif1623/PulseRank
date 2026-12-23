@@ -27,6 +27,8 @@ import { customAgentName } from "./agentLabels";
 import { useStreamRules, useOwnAgentProfile } from "./singleStream";
 import { useFundStream } from "./useFundStream";
 import { PeachSwapPanel } from "./peach/PeachSwapPanel";
+import { PassportsList } from "./passport/PassportsList";
+import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
 import { useAgentLive, type AgentLive } from "./useAgentLive";
 import { DEFAULT_MODE_TIMING, formatSecs, scoringHeartbeats } from "./core/heartbeat";
 
@@ -315,7 +317,9 @@ function PulseLogo() {
 
 function LangSelector({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   const [open, setOpen] = useState(false);
-  const langs: Lang[] = ["EN", "ZH", "ES"];
+  const langs: Lang[] = [...TRANSLATED_UI_LANGUAGES];
+  // ZH and ES have no translated text yet: a switcher that changes nothing is hidden until they do.
+  if (!showLanguageSwitcher()) return null;
   return (
     <div className="relative">
       <button onClick={() => setOpen(o => !o)}
@@ -506,7 +510,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
           <div key={s.label} className="glass rounded-2xl p-3 sm:p-4">
             <div className="flex items-center gap-1.5 mb-1.5">
               {s.icon}
-              <span className="text-xs uppercase tracking-widest font-medium truncate" style={{ color: T.subtle }}>{s.label}</span>
+              <span className="text-[10px] sm:text-xs uppercase tracking-wide sm:tracking-widest font-medium whitespace-nowrap" style={{ color: T.subtle }}>{s.label}</span>
             </div>
             <div className="display text-base sm:text-2xl font-bold tabular-nums" style={{ color: T.ink }}>{s.value}</div>
           </div>
@@ -627,7 +631,8 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
         <div className="flex items-center gap-2 mb-3">
           <TrendingUp size={13} style={{ color: T.accent }} />
           <span className="display text-sm font-bold" style={{ color: T.ink }}>Protocol Activity</span>
-          <span className="ml-auto text-xs mono px-2 py-0.5 rounded-full"
+          {/* Next to the title, not at the card's right edge, where the floating AI button sits on phones. */}
+          <span className="text-xs mono px-2 py-0.5 rounded-full"
                 style={{ background: "rgba(34,197,94,0.12)", color: "#16a34a" }}>
             LIVE
           </span>
@@ -640,7 +645,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
         <div className="flex items-center gap-2 mb-3">
           <Activity size={13} style={{ color: T.accentLight }} />
           <span className="display text-sm font-bold" style={{ color: T.ink }}>Live Event Feed</span>
-          <span className="ml-auto text-xs mono px-2 py-0.5 rounded-full"
+          <span className="text-xs mono px-2 py-0.5 rounded-full"
                 style={{ background: "rgba(14,165,233,0.12)", color: T.accent }}>
             WATCHING
           </span>
@@ -663,6 +668,29 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
 // ── Duration presets ───────────────────────────────────────────────────────────
 
 // Quick-fill shortcuts shown above the custom input
+/** Home: V2 Mainnet leaderboard, or the V3 test-network passports. */
+function LeaderboardHome({ setTab }: { setTab: (t: Tab) => void }) {
+  const [net, setNet] = useState<"v2" | "v3">("v2");
+  const opts: { id: "v2" | "v3"; label: string }[] = [
+    { id: "v2", label: "V2 · Arc Mainnet" },
+    { id: "v3", label: "V3 Passports · Testnet" },
+  ];
+  return (
+    <div className="space-y-3">
+      <div role="tablist" aria-label="Network" className="grid grid-cols-2 gap-1 rounded-xl p-1" style={{ background: "rgba(186,230,253,0.35)" }}>
+        {opts.map(o => (
+          <button key={o.id} role="tab" aria-selected={net === o.id} onClick={() => setNet(o.id)}
+                  className="rounded-lg px-2 py-2 text-xs sm:text-sm font-semibold"
+                  style={net === o.id ? { background: "#fff", color: T.accent, boxShadow: "0 1px 3px rgba(2,132,199,0.15)" } : { color: T.subtle }}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {net === "v2" ? <LeaderboardPanel setTab={setTab} /> : <PassportsList />}
+    </div>
+  );
+}
+
 const DURATION_SHORTCUTS = [
   { label: "5 min",   value: "5",   unit: "minutes" as const },
   { label: "30 min",  value: "30",  unit: "minutes" as const },
@@ -1392,7 +1420,7 @@ export default function App() {
 
         <StreamAgainContext.Provider value={handleStreamAgain}>
           <main className={`flex-1 px-4 pt-5 pb-28 sm:pb-5 mx-auto w-full ${tab === "leaderboard" ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"}`}>
-            {tab === "leaderboard" && <LeaderboardPanel setTab={setTab} />}
+            {tab === "leaderboard" && <LeaderboardHome setTab={setTab} />}
             {tab === "funder"      && <FunderPanel key={prefill?.nonce ?? 0} prefill={prefill?.data} />}
             {tab === "agent"       && <AgentPanel />}
             {tab === "card"        && <Suspense fallback={null}><AgentCardPanel /></Suspense>}

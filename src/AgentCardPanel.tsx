@@ -1,3 +1,5 @@
+import { parseOpenInput } from "./agentLink";
+import { passportChain } from "./passport/config";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount, usePublicClient, useReadContract, useSignTypedData, useWriteContract } from "wagmi";
 import { QrCode, ScanLine, ShieldCheck, ShieldAlert, Copy, Download, Camera, Image as ImageIcon, Loader2 } from "lucide-react";
@@ -265,6 +267,7 @@ function CreateCard() {
 export function AgentCardPanel() {
   const [signed, setSigned] = useState<SignedAgentCard | null>(() => decodeCard(window.location.hash));
   const [pasted, setPasted] = useState("");
+  const [openError, setOpenError] = useState<string | null>(null);
   const [camera, setCamera] = useState(false);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -276,9 +279,12 @@ export function AgentCardPanel() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // Opens a card (shown below) or a live passport (its own page). Anything else is an inline error.
   const open = useCallback((text: string) => {
-    const d = decodeCard(text);
-    if (d) { setSigned(d); setCamera(false); } else toast.error("That QR code is not a PulseRank Agent Card.");
+    const r = parseOpenInput(text, { knownChain: id => !!passportChain(id), currentHost: window.location.hostname });
+    if (r.kind === "passport") { setOpenError(null); window.location.assign(r.path); return; }
+    if (r.kind === "card") { setSigned(r.signed); setCamera(false); setOpenError(null); return; }
+    setOpenError(r.message);
   }, []);
 
   // A QR picked from the gallery or dropped on the box. The text is only a link: the card signature is
@@ -328,9 +334,13 @@ export function AgentCardPanel() {
                onChange={e => { void readFile(e.target.files?.[0]); }} />
         {camera && <CameraScanner onResult={open} onClose={() => setCamera(false)} />}
         <div className="flex gap-2">
-          <input className={input} style={inputStyle} placeholder="Or paste a card link" value={pasted} onChange={e => setPasted(e.target.value)} />
+          <input className={input} style={inputStyle} placeholder="Or paste a card or passport link" value={pasted}
+                 aria-invalid={openError !== null} aria-describedby={openError ? "open-card-error" : undefined}
+                 onChange={e => { setPasted(e.target.value); setOpenError(null); }}
+                 onKeyDown={e => { if (e.key === "Enter") open(pasted); }} />
           <button onClick={() => open(pasted)} className="rounded-lg px-3 text-xs font-bold text-white" style={{ background: T.accent }}>Open</button>
         </div>
+        {openError && <p id="open-card-error" role="alert" className="text-xs" style={{ color: "#b91c1c" }}>{openError}</p>}
       </div>
       <CreateCard />
       <AgentStatusV3 />

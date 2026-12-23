@@ -17,7 +17,7 @@ interface TourStep {
   accent: string;
 }
 
-const STEPS: TourStep[] = [
+export const STEPS: TourStep[] = [
   {
     icon: <Trophy size={28} />,
     title: "Welcome to PulseRank",
@@ -28,7 +28,7 @@ const STEPS: TourStep[] = [
     icon: <User size={28} />,
     title: "Register as an Agent",
     accent: "#7c3aed",
-    body: "Head to the Agent tab, connect your wallet, and register with a name and minimum daily rate. Your address becomes your on-chain identity. Agents start with a score of 400 (Silver tier) and can earn up to 1000 (Elite).",
+    body: "Head to the Agent tab, connect your wallet, and register with a name and minimum daily rate. Your address becomes your on-chain identity. Your score shows 0 until you accept your first stream; then it is set to 400 (Silver tier). That 400 is a starting value, not earned work. Tiers: Bronze under 300, Silver 300 to 599, Gold 600 to 799, Elite 800 and up (maximum 1000). The main leaderboard runs on the V2 contracts on Arc Mainnet; V3 (test networks) starts the same way.",
   },
   {
     icon: <Wallet size={28} />,
@@ -40,7 +40,7 @@ const STEPS: TourStep[] = [
     icon: <Zap size={28} />,
     title: "Heartbeats & Reputation",
     accent: "#16a34a",
-    body: "Once a stream is active, the agent sends heartbeats on a schedule (Mode 1: 5 min, Mode 2: 30 min, Mode 3: 1 hr). Each heartbeat earns USDC and increases score. Missed heartbeats let anyone trigger a reclaim and slash 100 score points.",
+    body: "Once a stream is active, USDC accrues every second. The agent sends heartbeats on a schedule (Strict 5 min, Normal 30 min, Relaxed 1 hr) to prove it is alive. An on-time heartbeat adds +1 score while at least 1 USDC of the stream is still unearned. If heartbeats stop past the interval plus grace, anyone can end the stream: the funder gets the unearned USDC back and the agent loses 100 score points. On V3, a stream funded by your own wallet earns no score.",
   },
   {
     icon: <FileText size={28} />,

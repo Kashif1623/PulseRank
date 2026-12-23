@@ -27,7 +27,7 @@ export function useAgentStatusV3(agentId: bigint | null) {
   return useQuery<AgentStatusResult>({
     queryKey: ["v3-agent-status", V3_STREAM, V3_CHAIN_ID, agentId?.toString() ?? null],
     enabled: V3_ENABLED && agentId !== null && !!client,
-    refetchInterval: 20_000,
+    refetchInterval: 30_000,
     staleTime: 10_000,
     queryFn: async () => {
       if (!client || !V3_STREAM || agentId === null) throw new Error("V3 is not configured.");

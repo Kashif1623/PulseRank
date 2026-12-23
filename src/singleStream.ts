@@ -72,7 +72,7 @@ const isOpen = (s: StreamRef) => s.status === 0 || s.status === 1 || s.status ==
 export function useRecentStreams() {
   const { data: nextRaw, isLoading: nextLoading } = useReadContract({
     address: STREAM, abi: STREAM_ABI, functionName: "nextStreamId", chainId: CHAIN_ID,
-    query: { refetchInterval: 15_000 },
+    query: { refetchInterval: 30_000 },
   });
   const total = nextRaw !== undefined ? Math.max(0, Number(nextRaw) - 1) : 0;
   const first = Math.max(1, total - SCAN_LIMIT + 1);
@@ -80,7 +80,7 @@ export function useRecentStreams() {
 
   const { data: results, isLoading: streamsLoading } = useReadContracts({
     contracts: ids.map(id => ({ address: STREAM, abi: STREAM_ABI, functionName: "getStream" as const, args: [BigInt(id)] as const, chainId: CHAIN_ID })),
-    query: { enabled: ids.length > 0, refetchInterval: 15_000 },
+    query: { enabled: ids.length > 0, refetchInterval: 30_000 },
   });
 
   const streams = useMemo(() => {

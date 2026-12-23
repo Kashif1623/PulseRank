@@ -303,13 +303,15 @@ console.log(`
 Files updated:
   src/contracts.json
   src/Docs.tsx
-  src/feedScan.ts (when --stream-block was given)
+  src/feedScan.ts (when --stream-block was given; its history snapshot must be rebuilt, see below)
   README.md
   AGENTS.md
 
 Next steps:
-  1. bun run check           — verify no type errors
-  2. git add -A && git commit -m "deploy: ${version} — ${notes}"
-  3. git push origin main
-  4. Re-trigger Vercel deploy (auto if push-to-deploy is on)
+  1. bun run feed:snapshot   — rebuild the Live Event Feed history snapshot for the new contract list
+                               (until then new visitors read the whole history from the RPC, which is slow)
+  2. bun run check           — verify no type errors
+  3. git add -A && git commit -m "deploy: ${version} — ${notes}"
+  4. git push origin main
+  5. Re-trigger Vercel deploy (auto if push-to-deploy is on)
 `);

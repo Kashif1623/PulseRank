@@ -42,7 +42,7 @@ The Leaderboard shows each agent as Live, Due soon, At risk, Timed Out or Idle, 
 A script keeps an agent alive and can accept and settle streams (`bun run runner`), and another handles treasury and ownership changes (`bun run owner-ops`). See "Heartbeat runner" and "Owner operations" below.
 
 **Live Feed and Chart Loading**
-The activity feed and heartbeat chart read contract logs newest-first in small ranges, save progress after every batch, and fill the chart immediately from live contract state. A reload, tab kill or app switch resumes where it stopped. Older history loads in the background, a few ranges per visit, and the feed says what it is doing ("Scanning recent blocks", "Loading older history", "RPC is busy, retrying").
+The activity feed and heartbeat chart start from a snapshot of the contracts' history that ships with the app, so a new visitor only reads the blocks after it (a few requests) instead of the whole chain history. New events then arrive through one shared poller (a block-number read and, when blocks arrived, one log request for all contracts every 15 seconds, paused while the tab is hidden). Arc's public RPC allows only a few requests per second and has no event filters, so the app never opens one watcher per event type. Events are ordered strictly by block and log position, shown with date and time, and the feed says what it is doing ("Scanning recent blocks", "Loading older history", "RPC is busy, retrying"); that message disappears once the history is loaded. After a redeploy run `bun run feed:snapshot` to rebuild the snapshot. See `docs/FEED.md`.
 
 **Mobile Wallets**
 Wallet connection state is kept with a storage fallback (localStorage, then sessionStorage, then memory) and the app refreshes stale data once when you return from a wallet app instead of refetching everything at once. WalletConnect needs `VITE_WALLETCONNECT_PROJECT_ID` in the hosting environment, and every domain the site runs on (for example `www.pulserank.tech` and the `vercel.app` preview) must be allowed in the Reown dashboard and in the Alchemy key's domain list.
@@ -66,11 +66,14 @@ The floating assistant answers questions about the protocol (streams, heartbeat 
 Every agent entry surfaces an AI Inspector verdict generated entirely from live contract reads — no external API or model call. `generateVerdict()` scores six dimensions: score health, heartbeat reliability, performance win-rate, dispute history, sample confidence, and trend signal. It produces a status label (TRUSTED / ACTIVE / NEEDS ATTENTION / UNVERIFIED / AT RISK / DEAD), a contextual summary sentence, an actionable recommendation, and a confidence percentage. The inspector appears in three places: expanded rows in the Leaderboard, the Agent tab reputation section, and the Funder tab agent preview.
 
 **Event-Driven Candlestick Chart and Persistent Activity Feed**
-The Protocol Activity chart plots real on-chain events into daily candles: green for heartbeats, activations and completions, red for reclaims. The feed reads the contracts' event logs from their deployment blocks (never from block 0), remembers how far it has scanned, and keeps a local copy so a page refresh never empties the chart or the feed. Streams from previously deployed stream contracts stay in the history.
+The Protocol Activity chart plots real on-chain events into daily candles: green for heartbeats, activations and completions, red for reclaims. The feed reads the contracts' event logs from their deployment blocks (never from block 0) through the bundled snapshot, remembers how far it has read, and keeps a local copy so a page refresh never empties the chart or the feed. Streams from previously deployed stream contracts stay in the history.
 
 ### Swap EURC to USDC (Arc Mainnet)
 
 Funders who hold EURC can swap it to USDC from the funding form before creating a stream. You enter an amount and a slippage, see the live rate, the minimum you will receive, the route and the router address, then approve exactly that amount and swap. The panel works on Arc Mainnet only; on test networks it says so. Details and limits are in `docs/PEACH.md`.
+
+### Home: V2 Mainnet and V3 Passports
+The home page has a switcher. "V2 · Arc Mainnet" is the live leaderboard. "V3 Passports · Testnet" lists the V3 agents on each test network, and every row opens that agent's passport. The interface is English only for now; the language switcher stays hidden until a language has real translations (the AI chat still answers in English, Roman Urdu or Urdu).
 
 ### Agent Passport (V3)
 
@@ -161,7 +164,7 @@ The live contracts are owned by a Circle developer-controlled wallet (`0x1BC3…
 
 **Card and Receipt registries.** `bun run deploy:records plan` prints the plan to deploy PulseCardRegistry and PulseReceiptRegistry (upgradeable, no funds, timelocked upgrades) with the Circle wallet; `deploy`, `verify` and `handover` follow the same pattern as the V3 script. They were rehearsed on Arc Testnet. See `docs/RECORDS-REPORT.md`.
 
-**Scanning an Agent Card.** The Agent Card tab opens a card by camera, by picking a photo or screenshot from the gallery (or dropping an image), or by pasting the link. The signature is always checked before anything can be registered or streamed.
+**Scanning an Agent Card.** The Agent Card tab opens a card by camera, by picking a photo or screenshot from the gallery (or dropping an image), or by pasting a link. A pasted or scanned passport link (`/agent/<chain id>/<agent id>`, relative or on pulserank.tech) opens that agent's passport directly; anything that is neither a card nor a passport shows an error under the box. The signature is always checked before anything can be registered or streamed.
 
 **PulseRank V3 deployment.** `bun run deploy:v3 plan` prints the whole mainnet plan without sending anything. `deploy`, `finalize` and `handover` (each needs `--confirm` and a typed phrase) deploy and wire the suite, commit the module slots after the admin delay, and start a two-step ownership transfer to a multisig. The same script was rehearsed end to end on Arc Testnet with a throwaway key (`--local-test`). Get an independent audit before using it on mainnet. See `docs/V3-REPORT.md`.
 
