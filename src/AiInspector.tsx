@@ -1,30 +1,8 @@
 import { useMemo, useState } from "react";
 import { useReadContract } from "wagmi";
-import contractsJson from "./contracts.json";
-import { generateVerdict, type AiAnalysis } from "./ai/verdict";
+import type { AiAnalysis } from "./ai/verdict";
+import { SCORE, SCORE_ABI, deriveAgentView, statsFromRaw } from "./agentDerive";
 import { useAgentLive } from "./useAgentLive";
-
-// ── Constants ───────────────────────────────────────────────────────────────
-
-const ARC_MAINNET_ID = 5042;
-const CONTRACTS = {
-  score: contractsJson.contracts.PulseScoreV2.address as `0x${string}`,
-};
-
-const SCORE_ABI = [
-  {
-    name: "getStats", type: "function", stateMutability: "view",
-    inputs: [{ name: "agent", type: "address" }],
-    outputs: [
-      { name: "score",                type: "uint256" },
-      { name: "tier",                 type: "string"  },
-      { name: "successCount",         type: "uint256" },
-      { name: "failedCount",          type: "uint256" },
-      { name: "disputesAgainstCount", type: "uint256" },
-      { name: "disputesWonCount",     type: "uint256" },
-    ],
-  },
-] as const;
 
 // ── AiInspector component ─────────────────────────────────────────────────────
 
@@ -39,35 +17,18 @@ interface Props {
 
 export function AiInspector({ agentOwner, agentName, compact = false }: Props) {
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
-
   const { data: statsRaw } = useReadContract({
-    address: CONTRACTS.score, abi: SCORE_ABI,
-    functionName: "getStats",
-    args: [agentOwner as `0x${string}`],
-    chainId: ARC_MAINNET_ID,
-    query: { enabled: !!agentOwner, refetchInterval: 60_000 },
+    address: SCORE, abi: SCORE_ABI, functionName: "getStats", args: [agentOwner as `0x${string}`],
+    chainId: 5042, query: { enabled: !!agentOwner, refetchInterval: 60_000 },
   });
-  // The same shared stream read the leaderboard uses (one request for every row, not three per row).
+  // The shared stream read the leaderboard uses (one request for every row), then the same derive function the
+  // floating Agent Inspector uses, so the two can never show different statuses.
   const live = useAgentLive([]);
-
-  const analysis = useMemo<AiAnalysis | null>(() => {
-    if (!statsRaw) return null;
-    const sr = statsRaw as readonly unknown[];
-    const state = live.forOwner(agentOwner);
-    const outcomes = live.outcomesFor(agentOwner);
-    const running = state.activeStreamId !== null;
-    return generateVerdict({
-      score: Number(sr[0]), tier: sr[1] as string,
-      success: Number(sr[2]), failed: Number(sr[3]),
-      disputesAgainst: Number(sr[4]), disputesWon: Number(sr[5]),
-      lastHeartbeatSec: state.lastHeartbeat, missedHeartbeats: 0,
-      isTimedOut: state.state === "timedout",
-      mode: 0, streamStatus: running ? 1 : -1, nowSec,
-      hbState: !running ? "idle"
-        : state.state === "timedout" ? "timedOut" : state.state === "critical" ? "atRisk" : state.state === "warn" ? "dueSoon" : "live",
-      completed: outcomes.completed, reclaimed: outcomes.reclaimed, streamEnded: state.awaitingSettlement,
-    });
-  }, [statsRaw, live, agentOwner, nowSec]);
+  const view = useMemo(
+    () => (statsRaw ? deriveAgentView({ stats: statsFromRaw(statsRaw), live: live.forOwner(agentOwner), outcomes: live.outcomesFor(agentOwner), nowSec }) : null),
+    [statsRaw, live, agentOwner, nowSec],
+  );
+  const analysis: AiAnalysis | null = view?.analysis ?? null;
 
   if (!analysis) return null;
 
@@ -102,6 +63,7 @@ export function AiInspector({ agentOwner, agentName, compact = false }: Props) {
           </span>
         </div>
         <p className="text-xs font-medium mb-1" style={{ color: "#0f172a" }}>{analysis.summary}</p>
+        {view && <p className="text-[11px] mb-1" style={{ color: "#64748b" }}>{view.statusLine}</p>}
         <p className="text-xs" style={{ color: "#475569" }}>💡 {analysis.recommendation}</p>
       </div>
     );

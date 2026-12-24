@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Loader2, Printer, X } from "lucide-react";
-import { T } from "./style";
+import { Loader2 } from "lucide-react";
 import type { ClassifiedRow } from "./compute";
 import type { PassportChain } from "./config";
 import { buildReceipt, type ReceiptContext } from "./receipts";
+import { SlipModal } from "./SlipModal";
 import { useBlockTimes, useRowProof } from "./usePassport";
+import { txLink } from "./proofLinks";
 
 /**
  * A one-page slip for one settled stream: what the chain recorded, the block and transaction behind each line, and a
- * QR that opens the live passport. "Print or save as PDF" uses the browser's own print dialog; the print styles in
- * index.css hide everything except this slip.
+ * QR that opens the live passport. Save PNG, Save PDF and Share come from SlipModal.
  */
 export function ReceiptSlip({ chain, ctx, c, readAtBlock, onClose }: {
   chain: PassportChain; ctx: ReceiptContext; c: ClassifiedRow; readAtBlock: bigint; onClose: () => void;
@@ -29,41 +29,30 @@ export function ReceiptSlip({ chain, ctx, c, readAtBlock, onClose }: {
     return () => { live = false; };
   }, [ctx.passportUrl]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const slip = buildReceipt(c, proof.data, ctx, {
     proposedAt: times.data?.[c.row.proposedBlock.toString()],
     settledAt: times.data?.[c.row.settledBlock.toString()],
   });
   const pending = proof.isLoading || times.isLoading;
+  const settledTx = proof.data?.settledTx;
 
   return (
-    <div className="receipt-print fixed inset-0 z-[10000] overflow-auto bg-white p-4 sm:p-8" role="dialog" aria-modal="true" aria-label={slip.title}>
-      <div className="mx-auto max-w-xl space-y-4 text-black">
-        <div className="no-print flex items-center justify-between gap-2">
-          <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white" style={{ background: T.accent }}>
-            <Printer size={13} /> Print or save as PDF
-          </button>
-          <button onClick={onClose} aria-label="Close receipt" className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-medium" style={{ border: "1px solid #cbd5e1", color: T.muted }}>
-            <X size={13} /> Close
-          </button>
-        </div>
-
+    <SlipModal
+      title={slip.title} fileKind="stream" fileId={`${ctx.chainId}-${ctx.agentId.toString()}-${c.row.streamId.toString()}`}
+      shareText={`${slip.title} · ${slip.subtitle}`} shareUrl={settledTx ? txLink(ctx.chainId, settledTx) : ctx.passportUrl} onClose={onClose}
+    >
+      <div className="space-y-4">
         <header className="border-b pb-3" style={{ borderColor: "#cbd5e1" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: T.accent }}>PulseRank</p>
+          <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "#0284c7" }}>PulseRank</p>
           <h1 className="text-xl font-bold">{slip.title}</h1>
           <p className="text-sm text-slate-600">{slip.subtitle}</p>
         </header>
 
-        <dl className="grid grid-cols-[9.5rem,1fr] gap-x-3 gap-y-1.5 text-[13px]">
+        <dl className="grid grid-cols-[8.5rem,1fr] gap-x-3 gap-y-1.5 text-[13px] sm:grid-cols-[10rem,1fr]">
           {slip.lines.map((l) => (
             <div key={l.label} className="contents">
               <dt className="text-slate-500">{l.label}</dt>
-              <dd className="break-all font-medium">{l.href ? <a href={l.href} className="underline">{l.value}</a> : l.value}</dd>
+              <dd className="break-words font-medium [overflow-wrap:anywhere]">{l.href ? <a href={l.href} className="underline">{l.value}</a> : l.value}</dd>
             </div>
           ))}
         </dl>
@@ -84,7 +73,7 @@ export function ReceiptSlip({ chain, ctx, c, readAtBlock, onClose }: {
 
         <section className="flex items-center gap-3 border-t pt-3" style={{ borderColor: "#cbd5e1" }}>
           {qr && <img src={qr} alt="QR code to the live passport" width={112} height={112} />}
-          <div className="text-[11px] text-slate-600">
+          <div className="min-w-0 text-[11px] text-slate-600">
             <p className="font-semibold text-black">Check it live</p>
             <p className="break-all">{slip.passportUrl}</p>
             <p className="mt-1">Read at block {readAtBlock.toString()} · printed {printedAt}</p>
@@ -93,6 +82,6 @@ export function ReceiptSlip({ chain, ctx, c, readAtBlock, onClose }: {
 
         <footer className="space-y-1 text-[11px] text-slate-500">{slip.notes.map((n) => <p key={n}>{n}</p>)}</footer>
       </div>
-    </div>
+    </SlipModal>
   );
 }

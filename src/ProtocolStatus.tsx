@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useReadContracts } from "wagmi";
 import { ShieldCheck } from "lucide-react";
 import contractsJson from "./contracts.json";
-import { formatSecs } from "./core/heartbeat";
+import { compactSecs, formatSecs } from "./core/heartbeat";
 
 const STREAM = contractsJson.contracts.PulseStreamV2.address as `0x${string}`;
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -19,11 +19,11 @@ const ABI = [
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const MODES = [{ id: 1, name: "Strict" }, { id: 2, name: "Normal" }, { id: 3, name: "Relaxed" }] as const;
 
-function Row({ k, v }: { k: string; v: string }) {
+function Row({ k, v, nowrap = false }: { k: string; v: string; nowrap?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-3 text-xs py-1" style={{ borderBottom: "1px solid rgba(186,230,253,0.5)" }}>
-      <span style={{ color: "#64748b" }}>{k}</span>
-      <span className="font-mono text-right" style={{ color: "#0f172a" }}>{v}</span>
+      <span className={nowrap ? "whitespace-nowrap" : undefined} style={{ color: "#64748b" }}>{k}</span>
+      <span className={`font-mono text-right ${nowrap ? "whitespace-nowrap" : ""}`} style={{ color: "#0f172a" }}>{v}</span>
     </div>
   );
 }
@@ -69,7 +69,7 @@ export function ProtocolStatus() {
           {MODES.map((m, i) => {
             const r = data?.[5 + i];
             const cfg = r?.status === "success" ? (r.result as readonly [bigint, bigint]) : undefined;
-            return <Row key={m.id} k={`${m.name} mode`} v={cfg ? `ping every ${formatSecs(Number(cfg[0]))} · grace ${formatSecs(Number(cfg[1]))}` : "unavailable"} />;
+            return <Row key={m.id} nowrap k={`${m.name} mode`} v={cfg ? `${compactSecs(Number(cfg[0]))} / ${compactSecs(Number(cfg[1]))} grace` : "unavailable"} />;
           })}
         </div>
       )}

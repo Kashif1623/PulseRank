@@ -475,7 +475,9 @@ async function doScan(client: ScanClient, opts: ScanOptions): Promise<void> {
   try { latestTs = Number((await client.getBlock({ blockNumber: latest })).timestamp) * 1000; } catch { /* use now */ }
 
   const cov = { r: seedFromSnapshot("snapshot" in opts ? opts.snapshot : undefined) };
-  if (cov.r) emit([], { coveredFrom: cov.r.from, latest, daysLoaded: Number(latest - cov.r.from) / BLOCKS_PER_SEC / 86_400, complete: cov.r.from <= POOL_FLOOR });
+  // What is already known (the shipped history snapshot and earlier visits) goes to the screen at once: a first
+  // visit used to show an empty feed until the newest blocks were read, which on a busy RPC can take a while.
+  if (cov.r) emit(loadCachedEvents(), { coveredFrom: cov.r.from, latest, daysLoaded: Number(latest - cov.r.from) / BLOCKS_PER_SEC / 86_400, complete: cov.r.from <= POOL_FLOOR });
 
   // 1. Blocks after what was read before (newest data first), or the recent window on a very first visit.
   const windowStart = opts.fullHistory || latest - RECENT_BLOCKS < POOL_FLOOR ? POOL_FLOOR : latest - RECENT_BLOCKS;

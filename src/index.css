@@ -100,11 +100,13 @@ html { -webkit-text-size-adjust: 100%; }
   }
 }
 
-/* Receipt slip: print or save as PDF shows only the slip. */
+/* Receipt slips (stream and swap): "Save PDF" prints only the slip, on a plain white page. */
 @media print {
-  body * { visibility: hidden !important; }
-  .receipt-print, .receipt-print * { visibility: visible !important; }
-  .receipt-print { position: absolute !important; left: 0; top: 0; width: 100%; height: auto !important; overflow: visible !important; padding: 0 !important; background: #fff !important; }
+  body > *:not(.receipt-portal) { display: none !important; }
+  .receipt-portal, .receipt-portal > div, .receipt-portal > div > div { position: static !important; display: block !important; overflow: visible !important; background: #fff !important; padding: 0 !important; margin: 0 !important; max-width: none !important; min-height: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+  .receipt-print { padding: 0 !important; }
   .no-print { display: none !important; }
+  a { color: #000 !important; text-decoration: underline; }
+  .receipt-print { break-inside: avoid; }
   @page { margin: 14mm; }
 }

@@ -50,7 +50,7 @@ export interface AgentLive {
 }
 
 /** What an agent's streams actually ended as (status Completed or Reclaimed), among the streams read. */
-export interface AgentOutcomes { completed: number; reclaimed: number }
+export interface AgentOutcomes { completed: number; reclaimed: number; /** Streams still running (not finished their duration). */ running: number }
 
 export function useAgentLive(feedEvents: FeedEvent[]): { forOwner: (owner: string) => AgentLive; outcomesFor: (owner: string) => AgentOutcomes } {
   const { data: next } = useReadContract({
@@ -126,7 +126,11 @@ export function useAgentLive(feedEvents: FeedEvent[]): { forOwner: (owner: strin
   const outcomesFor = (owner: string): AgentOutcomes => {
     const o = owner.toLowerCase();
     const mine = streams.filter(s => s.agent === o);
-    return { completed: mine.filter(s => s.status === 3).length, reclaimed: mine.filter(s => s.status === 4).length };
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      completed: mine.filter(s => s.status === 3).length, reclaimed: mine.filter(s => s.status === 4).length,
+      running: mine.filter(s => s.status === 1 && !hasEnded(s, now)).length,
+    };
   };
   return { forOwner, outcomesFor };
 }

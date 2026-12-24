@@ -1,6 +1,6 @@
 // Receipt slips, CSV export and the share badge. Everything here only re-states what the chain recorded;
 // nothing is added, rounded or guessed, and every number comes with the block and transaction it came from.
-import { formatUsdcAmount, type Bucket, type ClassifiedRow } from "./compute";
+import { CATEGORY_NAMES, formatUsdcAmount, roundingDust, type Bucket, type ClassifiedRow } from "./compute";
 import type { HeartbeatRow } from "./heartbeats";
 import { PASSPORT_BASE_URL, addressLink, txLink } from "./proofLinks";
 import type { RowProof } from "./proofs";
@@ -30,6 +30,11 @@ export interface ReceiptSlipData {
 const usdc = (v: bigint) => `${formatUsdcAmount(v)} USDC`;
 export const utc = (sec: number): string => new Date(sec * 1000).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
 
+/** The readable name of a work label ("Research"), never the raw code. */
+export function categoryLabel(code: number): string {
+  return CATEGORY_NAMES[code] ?? `Unknown label (${code})`;
+}
+
 export function buildReceipt(c: ClassifiedRow, proof: RowProof | undefined, ctx: ReceiptContext, times: ReceiptTimes = {}): ReceiptSlipData {
   const r = c.row;
   const settled = r.status === 3 || r.status === 4;
@@ -45,14 +50,16 @@ export function buildReceipt(c: ClassifiedRow, proof: RowProof | undefined, ctx:
   ];
   if (settled) {
     lines.push({ label: "Credited to the agent", value: usdc(r.agentEarnedNow) });
-    lines.push({ label: "Unspent, returned to funder", value: usdc(r.livenessRefund) });
+    const dust = roundingDust(r);
+    lines.push({ label: dust > 0n ? "Rounding dust returned to funder" : "Unspent, returned to funder", value: usdc(r.livenessRefund) });
+    if (dust > 0n) lines.push({ label: "About that amount", value: "The stream pays by the second and the rate rounds down, so the last few millionths of a USDC go back to the funder. The agent was credited every second of the full duration." });
     if (r.status === 3) lines.push({ label: "Time counted", value: `${r.activeElapsedAtSettle.toString()} of ${r.durationSecs.toString()} seconds${r.fullDuration ? " (full duration)" : ""}` });
   } else {
     lines.push({ label: "Duration", value: `${r.durationSecs.toString()} seconds` });
   }
   if (r.startTime > 0n) lines.push({ label: "Started", value: utc(Number(r.startTime)) });
   if (settled && r.settledAt > 0n) lines.push({ label: settled && r.status === 4 ? "Ended" : "Settled", value: utc(Number(r.settledAt)) });
-  if (r.tagged) lines.push({ label: r.selfFunded ? "Label (self-funded)" : "Label set by the client", value: `category ${r.category}` });
+  if (r.tagged) lines.push({ label: r.selfFunded ? "Work label (self-funded)" : "Work label (set by the client)", value: categoryLabel(r.category) });
   if (c.milestonesOpen) lines.push({ label: "Milestone money still undecided", value: usdc(r.unresolvedNow) });
 
   const txs: ReceiptSlipData["txs"] = [];
@@ -94,7 +101,7 @@ export function toCsv(header: readonly string[], rows: readonly (readonly Cell[]
 
 const STREAM_HEADER = [
   "chain_id", "chain", "agent_id", "agent_name", "stream_id", "outcome", "counted_as", "funder", "self_funded",
-  "stream_size_usdc", "credited_usdc", "returned_usdc", "duration_secs", "active_secs_at_settle", "full_duration",
+  "stream_size_usdc", "credited_usdc", "returned_usdc", "rounding_dust_usdc", "duration_secs", "active_secs_at_settle", "full_duration",
   "started_utc", "settled_utc", "funded_block", "settled_block", "funded_tx", "settled_tx", "funded_tx_link", "settled_tx_link", "client_label_category",
 ] as const;
 
@@ -106,7 +113,7 @@ export function streamsCsv(rows: readonly ClassifiedRow[], proofs: ReadonlyMap<s
     const p = proofs.get(r.streamId.toString());
     return [
       ctx.chainId, ctx.chainName, ctx.agentId, ctx.agentName, r.streamId, OUTCOME[r.status] ?? r.status, BUCKET_LABELS[c.bucket], r.funder, r.selfFunded ? "yes" : "no",
-      formatUsdcAmount(r.totalAmount), formatUsdcAmount(r.agentEarnedNow), formatUsdcAmount(r.livenessRefund), r.durationSecs,
+      formatUsdcAmount(r.totalAmount), formatUsdcAmount(r.agentEarnedNow), formatUsdcAmount(r.livenessRefund), formatUsdcAmount(roundingDust(r)), r.durationSecs,
       r.status === 3 ? r.activeElapsedAtSettle : "", r.status === 3 ? (r.fullDuration ? "yes" : "no") : "",
       r.startTime > 0n ? utc(Number(r.startTime)) : "", r.settledAt > 0n ? utc(Number(r.settledAt)) : "",
       r.proposedBlock, r.settledBlock, p?.proposedTx ?? "", p?.settledTx ?? "",
@@ -139,13 +146,14 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (it
 // ── Share badge ────────────────────────────────────────────────────────────
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
-const escapeMd = (s: string) => s.replace(/([\\`*_{}[\]()#+\-.!|<>])/g, "\\$1");
-
 /** A name that is safe inside HTML and Markdown: plain letters, digits and a few separators. */
 export function badgeName(name: string, agentId: bigint | string): string {
   const cleaned = name.replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim().slice(0, 32);
   return cleaned || `Agent #${agentId.toString()}`;
 }
+
+/** The network name, cleaned the same way, so nothing in the label can end a Markdown link early. */
+const badgeNetwork = (n: string): string => n.replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim().slice(0, 32) || "network";
 
 /**
  * Link snippets for a README or website. They carry no numbers: the badge is only a link, so the stats a visitor
@@ -153,11 +161,12 @@ export function badgeName(name: string, agentId: bigint | string): string {
  */
 export function badgeSnippets(p: { chainId: number; agentId: bigint; agentName: string; chainName: string; base?: string }): { url: string; html: string; markdown: string; text: string } {
   const url = `${(p.base ?? PASSPORT_BASE_URL).replace(/\/+$/, "")}/agent/${p.chainId}/${p.agentId.toString()}`;
-  const label = `PulseRank Passport: ${badgeName(p.agentName, p.agentId)} (${p.chainName})`;
+  const label = `PulseRank Passport: ${badgeName(p.agentName, p.agentId)} (${badgeNetwork(p.chainName)})`;
   return {
     url,
     html: `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" style="display:inline-block;padding:4px 12px;border-radius:999px;background:#0284c7;color:#ffffff;font:600 12px/1.5 system-ui,sans-serif;text-decoration:none">${escapeHtml(label)}</a>`,
-    markdown: `[${escapeMd(label)}](${url})`,
+    // The name and network were reduced to plain letters, digits and . _ - so the label needs no escaping.
+    markdown: `[${label}](${url})`,
     text: `${label} - ${url}`,
   };
 }

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { ClassifiedRow, PassportRow } from "../../src/passport/compute";
 import {
-  badgeName, badgeSnippets, buildReceipt, csvEscape, heartbeatsCsv, mapLimit, streamsCsv, toCsv, utc, type ReceiptContext,
+  badgeName, badgeSnippets, buildReceipt, categoryLabel, csvEscape, heartbeatsCsv, mapLimit, streamsCsv, toCsv, utc, type ReceiptContext,
 } from "../../src/passport/receipts";
+import { roundingDust } from "../../src/passport/compute";
 import type { HeartbeatRow } from "../../src/passport/heartbeats";
 
 const FUNDER = "0x00000000000000000000000000000000000000f1";
@@ -64,6 +65,7 @@ describe("streams CSV: settled streams only", () => {
     expect(col("outcome")).toBe("Completed");
     expect(col("credited_usdc")).toBe("0.999999");
     expect(col("returned_usdc")).toBe("0.000001");
+    expect(col("rounding_dust_usdc")).toBe("0.000001");                 // 1 unit on a full-duration stream is rounding, said so in its own column
     expect(col("full_duration")).toBe("yes");
     expect(col("funded_block")).toBe("100");
     expect(col("settled_block")).toBe("120");
@@ -104,7 +106,10 @@ describe("receipt slip", () => {
     const by = Object.fromEntries(slip.lines.map((l) => [l.label, l.value]));
     expect(slip.title).toBe("Stream receipt #7");
     expect(by["Credited to the agent"]).toBe("0.999999 USDC");
-    expect(by["Unspent, returned to funder"]).toBe("0.000001 USDC");
+    expect(by["Rounding dust returned to funder"]).toBe("0.000001 USDC");      // a full-duration stream's 1 unit is rounding, not a refund
+    expect(by["About that amount"]).toContain("rate rounds down");
+    expect(by["Work label (set by the client)"]).toBe("Research");            // the readable name, never "category 2"
+    expect(JSON.stringify(slip.lines)).not.toContain("category 2");
     expect(by["Time counted"]).toBe("60 of 60 seconds (full duration)");
     expect(by["Network"]).toContain("test network");
     expect(by["Counted on the passport as"]).toBe("Counted");
@@ -124,7 +129,8 @@ describe("receipt slip", () => {
     const slip = buildReceipt({ row: row({ selfFunded: true, unresolvedNow: 3_000_000n }), bucket: "selfFunded", milestonesOpen: true }, undefined, ctx);
     expect(slip.lines.find((l) => l.label === "Counted on the passport as")?.value).toContain("Self-funded");
     expect(slip.lines.find((l) => l.label.startsWith("Milestone"))?.value).toBe("3.000000 USDC");
-    expect(slip.lines.find((l) => l.label.startsWith("Label"))?.label).toContain("self-funded");
+    expect(slip.lines.find((l) => l.label.startsWith("Work label"))?.label).toContain("self-funded");
+    expect(slip.lines.find((l) => l.label.startsWith("Work label"))?.value).toBe("Research");
     expect(slip.txs).toHaveLength(0);
   });
 });
@@ -135,7 +141,8 @@ describe("share badge", () => {
     expect(b.url).toBe("https://www.pulserank.tech/agent/84532/2");
     expect(b.html).toContain('href="https://www.pulserank.tech/agent/84532/2"');
     expect(b.html).toContain('rel="noopener"');
-    expect(b.markdown).toBe("[PulseRank Passport: Sentinel \\(Base Sepolia\\)](https://www.pulserank.tech/agent/84532/2)");
+    expect(b.markdown).toBe("[PulseRank Passport: Sentinel (Base Sepolia)](https://www.pulserank.tech/agent/84532/2)");   // no backslashes
+    expect(b.markdown).not.toContain("\\");
     expect(b.html + b.markdown + b.text).not.toMatch(/USDC|score|\d+ streams/i);
   });
   test("a hostile agent name cannot break out of the HTML or Markdown", () => {
@@ -165,4 +172,30 @@ describe("mapLimit", () => {
     expect(peak).toBeLessThanOrEqual(3);
   });
   test("empty input", async () => { expect(await mapLimit([], 3, async (x) => x)).toEqual([]); });
+});
+
+describe("work label names and rounding dust", () => {
+  test("every label code has a readable name", () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(categoryLabel)).toEqual(["General", "Trading", "Research", "Coding", "Monitoring", "Automation", "Other"]);
+    expect(categoryLabel(99)).toBe("Unknown label (99)");
+  });
+  test("1 unit on a full-duration stream is rounding dust; anything else is a real refund", () => {
+    const base = { status: 3, fullDuration: true, livenessRefund: 1n };
+    expect(roundingDust(base)).toBe(1n);
+    expect(roundingDust({ ...base, livenessRefund: 10n })).toBe(10n);
+    expect(roundingDust({ ...base, livenessRefund: 11n })).toBe(0n);                 // too big to be rounding
+    expect(roundingDust({ ...base, livenessRefund: 0n })).toBe(0n);
+    expect(roundingDust({ ...base, fullDuration: false })).toBe(0n);                 // settled early: a real refund
+    expect(roundingDust({ ...base, status: 4 })).toBe(0n);                           // reclaimed: a real refund
+  });
+  test("an early settle keeps the plain 'Unspent' wording and has no dust note", () => {
+    const slip = buildReceipt(classified(row({ fullDuration: false, activeElapsedAtSettle: 30n, livenessRefund: 500_000n, agentEarnedNow: 500_000n })), undefined, ctx);
+    expect(slip.lines.some((l) => l.label === "Unspent, returned to funder")).toBe(true);
+    expect(slip.lines.some((l) => l.label === "About that amount")).toBe(false);
+  });
+  test("a network name with brackets or parentheses cannot end the Markdown link early", () => {
+    const b = badgeSnippets({ chainId: 1, agentId: 1n, agentName: "ok", chainName: "Net (x) [y](javascript:1)" });
+    expect(b.markdown.match(/\]\(/g)).toHaveLength(1);
+    expect(b.markdown).not.toContain("javascript:1)");
+  });
 });

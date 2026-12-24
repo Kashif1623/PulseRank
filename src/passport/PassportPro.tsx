@@ -118,9 +118,11 @@ export function ProfileCard({ loading, profile, rawUri }: { loading: boolean; pr
               : <Chip tone="warn">self-declared</Chip>}
             {profile.integrity === "match" && <Chip tone="good">File matches the hash on chain</Chip>}
             {profile.integrity === "mismatch" && <Chip tone="bad">File changed since it was registered</Chip>}
-            {profile.domain.state === "mismatch" && <Chip tone="bad">Website does not list this agent</Chip>}
+            {profile.domain.state === "no-file" && <Chip tone="muted">No vouch file found</Chip>}
+            {profile.domain.state === "mismatch" && <Chip tone="warn">Website file does not list this agent</Chip>}
             {profile.domain.state === "invalid" && <Chip tone="warn">Website file is not valid</Chip>}
-            {profile.domain.state === "unreachable" && <Chip tone="muted">Website not checked</Chip>}
+            {profile.domain.state === "no-file" && <p className="text-[11px]" style={{ color: T.subtle }}>The agent's website does not host a <span className="font-mono">/.well-known/pulserank.json</span> yet. That is common and not a warning: the profile above is simply the agent's own word.</p>}
+          {profile.domain.state === "unreachable" && <Chip tone="muted">Website not checked</Chip>}
           </div>
           {profile.domain.state === "verified" && <p className="text-[11px]" style={{ color: T.subtle }}>The agent's own site lists this agent in <span className="font-mono">/.well-known/pulserank.json</span>. That backs who wrote the profile, not the work.</p>}
           {profile.domain.state === "unreachable" && <p className="text-[11px]" style={{ color: T.subtle }}>The site could not be read from a browser (it may not allow it). That proves nothing either way.</p>}

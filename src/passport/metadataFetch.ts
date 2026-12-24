@@ -10,14 +10,18 @@ import { metadataSource, safeHttpsUrl } from "./safeUrl";
 export type DomainCheck =
   | { state: DomainState; url: string }
   | { state: "unreachable"; url: string; reason: string }
-  | { state: "no-domain" };
+  | { state: "no-domain" }
+  /** The site answered that it hosts no /.well-known/pulserank.json. Normal for most sites; it simply backs nothing. */
+  | { state: "no-file"; url: string }
+  /** Not asked yet (the agents list does not ask until a visitor turns the vouch filter on). */
+  | { state: "not-checked"; origin: string };
 
 export type AgentProfile =
   | { status: "none" }
   | { status: "error"; reason: string }
   | { status: "ok"; data: AgentMetadataV1; warnings: string[]; integrity: "match" | "mismatch" | "no-hash"; domain: DomainCheck };
 
-export interface FetchDeps { fetchImpl?: typeof fetch; timeoutMs?: number }
+export interface FetchDeps { fetchImpl?: typeof fetch; timeoutMs?: number; /** Read the profile only; leave the website check for later. */ skipDomain?: boolean }
 
 async function fetchCapped(url: string, maxBytes: number, deps: FetchDeps): Promise<Uint8Array> {
   const f = deps.fetchImpl ?? fetch;
@@ -30,6 +34,23 @@ async function fetchCapped(url: string, maxBytes: number, deps: FetchDeps): Prom
     if (buf.length > maxBytes) throw new Error("file too large");
     return buf;
   } finally { clearTimeout(timer); }
+}
+
+/** Asks the agent's own site whether it vouches for this agent (see METADATA-SCHEMA.md). */
+export async function checkWellKnown(origin: string, who: AgentIdentity, deps: FetchDeps = {}): Promise<DomainCheck> {
+  const url = wellKnownUrl(origin);
+  if (!safeHttpsUrl(url)) return { state: "no-domain" };
+  try {
+    const body = await fetchCapped(url, 20_000, deps);
+    let json: unknown = null;
+    try { json = JSON.parse(new TextDecoder().decode(body)); } catch { json = null; }
+    return { state: evaluateWellKnown(json, who), url };
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : "network error";
+    // The site answered "no such file": nothing is vouched for, and that is not an error. Every other failure is most often the site not
+    // allowing a browser to read the file (CORS), which is not proof of anything.
+    return /^HTTP (404|410)$/.test(reason) ? { state: "no-file", url } : { state: "unreachable", url, reason };
+  }
 }
 
 export async function loadAgentProfile(
@@ -51,23 +72,7 @@ export async function loadAgentProfile(
 
   const origin = domainToCheck(parsed.data);
   let domain: DomainCheck = { state: "no-domain" };
-  if (origin) {
-    const url = wellKnownUrl(origin);
-    if (!safeHttpsUrl(url)) domain = { state: "no-domain" };
-    else {
-      try {
-        const body = await fetchCapped(url, 20_000, deps);
-        let json: unknown = null;
-        try { json = JSON.parse(new TextDecoder().decode(body)); } catch { json = null; }
-        domain = { state: evaluateWellKnown(json, p.who), url };
-      } catch (e) {
-        const reason = e instanceof Error ? e.message : "network error";
-        // The site answered "no such file": it does not vouch for anyone. Every other failure is most often the site not
-        // allowing a browser to read the file (CORS), which is not proof of anything.
-        domain = /^HTTP (404|410)$/.test(reason) ? { state: "mismatch", url } : { state: "unreachable", url, reason };
-      }
-    }
-  }
+  if (origin) domain = deps.skipDomain ? { state: "not-checked", origin } : await checkWellKnown(origin, p.who, deps);
   return { status: "ok", data: parsed.data, warnings: parsed.warnings, integrity, domain };
 }
 

@@ -10,7 +10,7 @@ import {
   DEFAULT_SLIPPAGE_BPS, EURC_ADDRESS, MAX_SLIPPAGE_BPS, PEACH_CHAIN_ID, PEACH_V2_ROUTER, SLIPPAGE_PRESETS_BPS,
 } from "./constants";
 import { friendlyMessage } from "./errors";
-import { formatUnits6 } from "./validate";
+import { formatUnits6, quoteInputState } from "./validate";
 import { usePeachSwap } from "./usePeachSwap";
 
 const ink = "#0f172a";
@@ -45,6 +45,8 @@ export function PeachSwapPanel() {
     chainId: PEACH_CHAIN_ID, query: { enabled: open && onArc && !!address, refetchInterval: 15_000 },
   });
   const { state, getQuote, approve, swap, reset } = usePeachSwap(balance.data);
+  // Nothing to quote when the wallet holds no EURC or the amount is empty, zero or more than the balance.
+  const quoteReady = quoteInputState(amount, balance.data);
 
   useEffect(() => {
     if (!open) return;
@@ -74,8 +76,12 @@ export function PeachSwapPanel() {
   return (
     <div className="glass rounded-2xl p-4 sm:p-5">
       <button type="button" onClick={() => setOpen(o => !o)} className="w-full flex items-center justify-between gap-3 text-left">
-        <span className="flex items-center gap-2 text-sm font-semibold" style={{ color: ink }}>
-          <ArrowLeftRight size={16} color={accent} /> Need USDC? Swap EURC to USDC via Peach
+        <span className="flex min-w-0 items-start gap-2" style={{ color: ink }}>
+          <ArrowLeftRight size={16} color={accent} className="mt-0.5 shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">Need USDC? Swap EURC to USDC</span>
+            <span className="block text-xs font-normal" style={{ color: subtle }}>via Peach · Arc Mainnet</span>
+          </span>
         </span>
         <ChevronDown size={16} color={subtle} style={{ transform: open ? "rotate(180deg)" : undefined }} />
       </button>
@@ -123,10 +129,13 @@ export function PeachSwapPanel() {
             {slippageBps > MAX_SLIPPAGE_BPS && <p className="text-xs mt-1" style={{ color: "#ef4444" }}>Maximum slippage is {pct(MAX_SLIPPAGE_BPS)}.</p>}
           </div>
 
-          <button type="button" disabled={busy || !amount || slippageBps > MAX_SLIPPAGE_BPS} onClick={() => void getQuote(amount, slippageBps)}
-                  className="w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ background: accent }}>
+          <button type="button" disabled={busy || !quoteReady.ok || slippageBps > MAX_SLIPPAGE_BPS} onClick={() => void getQuote(amount, slippageBps)}
+                  className="w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: quoteReady.ok ? accent : "#94a3b8" }}
+                  aria-describedby="peach-quote-hint">
             {state.step === "quoting" ? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Getting quote…</span> : q ? "Refresh quote" : "Get quote"}
           </button>
+
+          {!quoteReady.ok && quoteReady.reason && <p id="peach-quote-hint" className="-mt-1 text-xs" style={{ color: subtle }}>{quoteReady.reason}</p>}
 
           {q && state.step !== "done" && (
             <div className="rounded-xl p-3 space-y-1.5" style={{ background: "rgba(240,249,255,0.8)", border: "1px solid rgba(186,230,253,0.9)" }}>

@@ -215,6 +215,40 @@ export function describeScore(s: ScoreInput): ScoreState {
   return { kind: "earned", score: s.score, tier: s.tier };
 }
 
+/**
+ * A full-duration stream pays by the second, and the per-second rate rounds down, so a few millionths of a USDC
+ * (at most 10 units of 0.000001) are returned to the funder instead of credited. That is rounding, not a refund
+ * for missed work. Zero for early settles, reclaims and anything larger.
+ */
+export const MAX_ROUNDING_DUST = 10n;
+export function roundingDust(r: Pick<PassportRow, "status" | "fullDuration" | "livenessRefund">): bigint {
+  return r.status === 3 && r.fullDuration && r.livenessRefund > 0n && r.livenessRefund <= MAX_ROUNDING_DUST ? r.livenessRefund : 0n;
+}
+
+/** What the stream contract requires before a finished stream is recorded as a success outcome in the score. */
+export const SCORE_MIN_DURATION_SECS = 3600n;
+export const SCORE_MIN_AMOUNT = 1_000_000n;
+
+/**
+ * Why the score still shows only the starting value, in words that never contradict the completed-jobs figure.
+ * Completed jobs count finished streams; the score records an outcome only for a stream that ran its full duration
+ * for at least 1 hour, is at least 1.00 USDC, and is not self-funded (plus milestone results, failures and disputes).
+ */
+export function explainBaseline(score: bigint, work: VerifiedWork): string {
+  const start = score === 400n ? `Score ${score.toString()} is the starting value` : `Score ${score.toString()} comes only from heartbeat points`;
+  if (work.verifiedStreams === 0) return `${start}, not earned: no finished stream has been recorded as an outcome yet.`;
+  const counted = work.rows.filter((c) => c.bucket === "verified").map((c) => c.row);
+  const n = work.verifiedStreams;
+  const jobs = `${n} completed job${n === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} counted above as work`;
+  const longest = counted.reduce((m, r) => (r.durationSecs > m ? r.durationSecs : m), 0n);
+  const biggest = counted.reduce((m, r) => (r.totalAmount > m ? r.totalAmount : m), 0n);
+  if (longest < SCORE_MIN_DURATION_SECS)
+    return `${start}. ${jobs}, but the score records an outcome only for streams that ran at least 1 hour, and the longest counted here ran ${longest.toString()} seconds.`;
+  if (biggest < SCORE_MIN_AMOUNT)
+    return `${start}. ${jobs}, but the score records an outcome only for streams of at least 1.00 USDC, and the largest counted here was ${formatUsdcAmount(biggest)} USDC.`;
+  return `${start}. ${jobs}, but the score contract has not recorded an outcome for this agent (for example, the stream used an earlier score module). Check the score contract link.`;
+}
+
 /** "12.340000" style fixed 6-decimal USDC string without floating point. */
 export function formatUsdcAmount(v: bigint): string {
   const neg = v < 0n;

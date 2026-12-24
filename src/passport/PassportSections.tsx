@@ -3,7 +3,7 @@ import { ExternalLink, ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
 import { hexToString, type Hex } from "viem";
 import { addressLink, txLink } from "./proofLinks";
 import {
-  describeScore, formatUsdcAmount, type Bucket, type ClassifiedRow, type VerifiedWork,
+  describeScore, explainBaseline, formatUsdcAmount, roundingDust, type Bucket, type ClassifiedRow, type VerifiedWork,
 } from "./compute";
 import type { PassportData } from "./read";
 import type { PassportChain } from "./config";
@@ -115,7 +115,7 @@ export function VerifiedWorkCard({ chain, data, work }: { chain: PassportChain; 
                 ? <Proof href={addressLink(chain.chainId, data.snapshot.scoreModule)}>score contract</Proof> : undefined}
             />
           </div>
-          {score.kind === "baseline" && <p className="text-[11px]" style={{ color: T.subtle }}>Score {score.score.toString()} is the starting value, not earned yet: no completed outcome is recorded.</p>}
+          {score.kind === "baseline" && <p className="text-[11px]" style={{ color: T.subtle }}>{explainBaseline(score.score, work)}</p>}
           {score.kind === "earned" && <p className="text-[11px]" style={{ color: T.subtle }}>Tier {score.tier}. The score module is governed by the protocol owner, so treat it as a protocol metric.</p>}
           {work.noVerifiedWork && (
             <p className="rounded-xl p-3 text-xs" style={{ background: "rgba(2,132,199,0.07)", color: T.muted }}>
@@ -221,6 +221,7 @@ function StreamRow({ chain, c, ctx, readAtBlock }: { chain: PassportChain; c: Cl
       <p className="mt-1">
         Funder <Proof href={addressLink(chain.chainId, r.funder)}>{short(r.funder)}</Proof> · size {usdc(r.totalAmount)}
         {(r.status === 3 || r.status === 4) && <> · credited {usdc(r.agentEarnedNow)}</>}
+        {roundingDust(r) > 0n && <> · {usdc(roundingDust(r))} rounding dust returned</>}
         {r.status === 3 && <> · {r.fullDuration ? "full duration" : `${r.activeElapsedAtSettle.toString()}s of ${r.durationSecs.toString()}s`}</>}
         {countedTag && <> · <span style={{ color: T.amber }}>{countedTag}</span></>}
       </p>

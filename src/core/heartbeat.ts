@@ -48,6 +48,20 @@ export function formatSecs(secs: number): string {
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }
 
+/** "5m", "30m", "1h", "1h 30m": short enough to stay on one line in a narrow card. */
+export function compactSecs(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) { const m = Math.floor(s / 60), r = s % 60; return r ? `${m}m ${r}s` : `${m}m`; }
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+/** "5m / 10m" style label for a heartbeat mode: how often, and the grace after it. */
+export function modeWindowLabel(interval: number, grace: number): string {
+  return `${compactSecs(interval)} / ${compactSecs(grace)}`;
+}
+
 /** Heartbeats a stream can hold at most, if the agent pings exactly once per interval. */
 export function expectedHeartbeats(durationSecs: number, interval: number): number {
   return interval > 0 ? Math.floor(durationSecs / interval) : 0;

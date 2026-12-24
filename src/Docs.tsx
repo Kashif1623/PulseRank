@@ -64,17 +64,18 @@ function CopyBtn({ text }: { text: string }) {
 
 // ── Code block ────────────────────────────────────────────────────────────────
 
-function CodeBlock({ code, lang = "ts" }: { code: string; lang?: string }) {
+export function CodeBlock({ code, lang = "ts" }: { code: string; lang?: string }) {
   return (
-    <div className="relative rounded-xl overflow-hidden my-3"
+    // min-w-0 + max-w-full: a long command scrolls inside the box instead of widening the page and getting cut off.
+    <div className="relative my-3 min-w-0 max-w-full overflow-hidden rounded-xl"
          style={{ background: "rgba(15,23,42,0.88)", border: "1px solid rgba(255,255,255,0.08)" }}>
       <div className="flex items-center justify-between px-4 py-2"
            style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
         <span className="text-xs font-mono" style={{ color: "rgba(148,163,184,0.70)" }}>{lang}</span>
         <CopyBtn text={code} />
       </div>
-      <pre className="px-4 py-3 text-xs font-mono overflow-x-auto leading-relaxed"
-           style={{ color: "#e2e8f0", margin: 0, whiteSpace: "pre" }}>
+      <pre className="max-w-full overflow-x-auto px-4 py-3 text-xs font-mono leading-relaxed" tabIndex={0} aria-label={`${lang} code, scrolls sideways`}
+           style={{ color: "#e2e8f0", margin: 0, whiteSpace: "pre", WebkitOverflowScrolling: "touch", overscrollBehaviorX: "contain" }}>
         <code>{code}</code>
       </pre>
     </div>

@@ -30,7 +30,9 @@ import { PeachSwapPanel } from "./peach/PeachSwapPanel";
 import { PassportsList } from "./passport/PassportsList";
 import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
 import { useAgentLive, type AgentLive } from "./useAgentLive";
-import { DEFAULT_MODE_TIMING, formatSecs, scoringHeartbeats } from "./core/heartbeat";
+import { DEFAULT_MODE_TIMING, formatSecs, modeWindowLabel, scoringHeartbeats } from "./core/heartbeat";
+import { tierLabel } from "./scoreDisplay";
+import { sharedWalletNote, walletCounts } from "./sharedWallet";
 
 // ── Chain / contract constants ─────────────────────────────────────────────────
 
@@ -169,12 +171,14 @@ const TIER_COLOR: Record<string, string> = {
   Gold:   "#d97706",
   Silver: "#475569",
   Bronze: "#c2410c",
+  Unrated: "#64748b",
 };
 const TIER_BG: Record<string, string> = {
   Elite:  "rgba(251,191,36,0.15)",
   Gold:   "rgba(251,191,36,0.10)",
   Silver: "rgba(148,163,184,0.12)",
   Bronze: "rgba(251,146,60,0.12)",
+  Unrated: "rgba(100,116,139,0.12)",
 };
 
 const TABS: { id: Tab; label: string; short: string; icon: React.ReactNode }[] = [
@@ -473,6 +477,8 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
   });
 
   const rows: AgentRow[] = [];
+  // Several agents can use one wallet. Nothing is hidden; rows that share one say so.
+  const owners = walletCounts(ownerAddresses);
   if (agentProfiles && scoreResults) {
     for (let i = 0; i < agentProfiles.length; i++) {
       const p = agentProfiles[i];
@@ -486,10 +492,10 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
         ? Buffer.from(nameHex.slice(2).replace(/^(00)*/, ""), "hex")
             .toString("utf8").replace(/\0/g, "").trim() || `Agent #${i + 1}`
         : `Agent #${i + 1}`;
-      let score = 0, tier = "Bronze", success = 0, failed = 0;
+      let score = 0, tier = "Unrated", success = 0, failed = 0;
       if (s?.status === "success" && s.result) {
         const sr = s.result as readonly unknown[];
-        score = Number(sr[0]); tier = sr[1] as string;
+        score = Number(sr[0]); tier = tierLabel(score, sr[1] as string);
         success = Number(sr[2]); failed = Number(sr[3]);
       }
       rows.push({ agentId: i + 1, name: customAgentName(i + 1, owner as string) ?? nameStr, owner: owner as string, score, tier, success, failed });
@@ -578,6 +584,10 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
                     <div className="mono text-[10px] sm:text-xs leading-tight" style={{ color: T.placeholder }}>
                       {shortAddr(a.owner)}
                     </div>
+                    {sharedWalletNote(owners, a.owner) && (
+                      <span className="inline-block text-[10px] font-medium px-1.5 rounded-full mt-0.5" style={{ background: "rgba(100,116,139,0.12)", color: "#475569" }}
+                            title={sharedWalletNote(owners, a.owner) ?? undefined}>Shared wallet</span>
+                    )}
                     {live.forOwner(a.owner).activeStreamId !== null && (live.forOwner(a.owner).streak > 0 || live.forOwner(a.owner).automated) && (
                       <div className="flex flex-wrap gap-1 mt-0.5">
                         {live.forOwner(a.owner).streak > 0 && (
@@ -852,11 +862,6 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
                   Amount too low — minimum is 0.20 USDC on-chain.
                 </p>
               )}
-              {(!amount || parseFloat(amount) === 0) && (
-                <p className="text-xs mt-1" style={{ color: T.subtle }}>
-                  On-chain minimum: 0.20 USDC (200,000 units)
-                </p>
-              )}
             </div>
 
             {/* Duration picker */}
@@ -938,9 +943,9 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {([
-                  { id: 1 as const, label: "Strict",  sub: "5 min / 10 min" },
-                  { id: 2 as const, label: "Normal",  sub: "30 min / 30 min" },
-                  { id: 3 as const, label: "Relaxed", sub: "1 hr / 2 hr" },
+                  { id: 1 as const, label: "Strict",  sub: modeWindowLabel(DEFAULT_MODE_TIMING[1].interval, DEFAULT_MODE_TIMING[1].grace) },
+                  { id: 2 as const, label: "Normal",  sub: modeWindowLabel(DEFAULT_MODE_TIMING[2].interval, DEFAULT_MODE_TIMING[2].grace) },
+                  { id: 3 as const, label: "Relaxed", sub: modeWindowLabel(DEFAULT_MODE_TIMING[3].interval, DEFAULT_MODE_TIMING[3].grace) },
                 ] as const).map(m => (
                   <button key={m.id} onClick={() => setSelectedMode(m.id)}
                     className="rounded-xl px-3 py-2.5 text-left transition-all"
@@ -949,7 +954,7 @@ function FunderPanel({ prefill }: { prefill?: StreamPrefill | null }) {
                       border: selectedMode === m.id ? `1px solid ${T.accent}` : `1px solid ${T.border}`,
                     }}>
                     <div className="text-sm font-semibold" style={{ color: selectedMode === m.id ? T.accent : T.ink }}>{m.label}</div>
-                    <div className="text-xs mt-0.5" style={{ color: T.placeholder }}>{m.sub}</div>
+                    <div className="text-xs mt-0.5 whitespace-nowrap" style={{ color: T.placeholder }} title="Heartbeat every / grace period after it">{m.sub}</div>
                   </button>
                 ))}
               </div>
@@ -1140,7 +1145,7 @@ function AgentPanel() {
   const stats = statsRaw
     ? (() => {
         const sr = statsRaw as readonly unknown[];
-        return { score: Number(sr[0]), tier: sr[1] as string,
+        return { score: Number(sr[0]), tier: tierLabel(Number(sr[0]), sr[1] as string),
                  success: Number(sr[2]), failed: Number(sr[3]),
                  disputesAgainst: Number(sr[4]), disputesWon: Number(sr[5]) };
       })()

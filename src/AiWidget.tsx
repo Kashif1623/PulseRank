@@ -3,7 +3,7 @@ import { useReadContracts, useReadContract } from "wagmi";
 import { X, Search, GripVertical } from "lucide-react";
 import contractsJson from "./contracts.json";
 import { PulseChat } from "./ai/PulseChat";
-import { hasEnded } from "./streamVersions";
+import { useAgentView } from "./agentView";
 
 // ── PulseRank brand avatar (inline SVG, no external asset needed) ─────────────
 function PulseAvatar({ size = 32 }: { size?: number }) {
@@ -53,7 +53,6 @@ const REGISTRY = contractsJson.contracts.PulseRegistryV2.address as `0x${string}
 const SCORE    = contractsJson.contracts.PulseScoreV2.address    as `0x${string}`;
 const STREAM   = contractsJson.contracts.PulseStreamV2.address   as `0x${string}`;
 
-const MODE_BUFFER: Record<number, number> = { 1: 900, 2: 3600, 3: 10800 };
 
 // ── ABIs ─────────────────────────────────────────────────────────────────────
 
@@ -163,64 +162,31 @@ function AgentInspector() {
   };
 
   // ── Derived data ──────────────────────────────────────────────────────────
+  // Status, score, tier, win rate and the active count come from the shared agent view, the same one the leaderboard
+  // row's AI verdict reads. Only the earnings total below needs this panel's own stream list.
   const hasRegistered = baseData?.[0]?.result;
-  const statsRaw = baseData?.[1]?.result as readonly unknown[] | undefined;
-  const score       = statsRaw ? Number(statsRaw[0]) : null;
-  const tier        = statsRaw ? (statsRaw[1] as string) : null;
-  const successCount = statsRaw ? Number(statsRaw[2]) : 0;
-  const failedCount  = statsRaw ? Number(statsRaw[3]) : 0;
-  const totalStreams  = successCount + failedCount;
+  const { view } = useAgentView(query);
+  const score = view ? view.score : null;
+  const tier = view ? view.tierShown : null;
+  const winRate = view ? view.winRate : null;
+  const activeCount = view ? view.running : 0;
 
-  interface AgentStream {
-    streamId: number; lastHeartbeat: number; status: number;
-    mode: number; totalAmount: bigint; earnedAmount: bigint;
-    startTime: number; durationSecs: number; pausedDuration: number;
-  }
-
+  interface AgentStream { streamId: number; earnedAmount: bigint }
   const agentStreams: AgentStream[] = (streamsRaw ?? []).flatMap((r, i) => {
     const d = r?.result as readonly unknown[] | undefined;
     if (!d) return [];
     const a = d[1] as string | undefined;
     if (!a || a.toLowerCase() !== query?.toLowerCase()) return [];
-    return [{
-      streamId:     streamIds[i],
-      lastHeartbeat: Number(d[6]),
-      status:       Number(d[14]),
-      mode:         Number(d[13]),
-      totalAmount:  d[2] as bigint,
-      earnedAmount: d[7] as bigint,
-      startTime:      Number(d[5]),
-      durationSecs:   Number(d[3]),
-      pausedDuration: Number(d[9]),
-    }];
+    return [{ streamId: streamIds[i], earnedAmount: d[7] as bigint }];
   });
-
-  // Settled streams are real completed work, but the v2.3 score contract never counts them as successes.
-  const completedStreams = agentStreams.filter(s => s.status === 3).length;
-  const winSuccess = Math.max(successCount, completedStreams);
-  const winTotal   = winSuccess + failedCount;
-  const winRate    = winTotal > 0 ? Math.round((winSuccess / winTotal) * 100) : null;
-
-  const activeStreams: AgentStream[] = agentStreams.filter(s => s.status === 1);
-  const [nowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
-
-  // A stream that has used up its whole duration expects no more heartbeats, so it is neither alive nor dead.
-  const runningStreams = activeStreams.filter((s: AgentStream) => !hasEnded(s, nowSec));
-  const isAlive: boolean = runningStreams.some((s: AgentStream) => {
-    const buf = MODE_BUFFER[s.mode] ?? 3600;
-    return nowSec - s.lastHeartbeat < buf;
-  });
-  const hasActiveStreams = activeStreams.length > 0;
-
-  const totalEarned: bigint = agentStreams.reduce(
-    (acc: bigint, s: AgentStream) => acc + s.earnedAmount, 0n
-  );
+  const totalStreams = view ? view.winTotal + activeCount : 0;
+  const totalEarned: bigint = agentStreams.reduce((acc: bigint, s: AgentStream) => acc + s.earnedAmount, 0n);
   const fmtUsdc = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 
   const isLoading = baseFetching || streamsFetching;
 
   const tierColor: Record<string, string> = {
-    Elite: "#7c3aed", Gold: "#d97706", Silver: "#475569", Bronze: "#92400e",
+    Elite: "#7c3aed", Gold: "#d97706", Silver: "#475569", Bronze: "#92400e", Unrated: "#64748b",
   };
 
   return (
@@ -268,18 +234,22 @@ function AgentInspector() {
             </span>
           </div>
 
-          {/* Alive/Dead status */}
-          {hasRegistered && (
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold" style={{ color: T.muted }}>STATUS</span>
-              {!hasActiveStreams ? (
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">⚪ No Active Stream</span>
-              ) : isAlive ? (
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">🟢 ONLINE (Active)</span>
-              ) : (
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">🔴 DEAD / Timed Out</span>
-              )}
-            </div>
+          {/* Status: the same line the leaderboard row shows */}
+          {hasRegistered && view && (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold" style={{ color: T.muted }}>STATUS</span>
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full text-right"
+                      style={{ background: view.heartbeat === "idle" ? "#f1f5f9" : view.heartbeat === "live" ? "#dcfce7" : view.heartbeat === "dueSoon" ? "#fef9c3" : "#fee2e2",
+                               color: view.heartbeat === "idle" ? "#475569" : view.heartbeat === "live" ? "#15803d" : view.heartbeat === "dueSoon" ? "#a16207" : "#b91c1c" }}>
+                  {view.statusLine}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold" style={{ color: T.muted }}>VERDICT</span>
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "#f1f5f9", color: T.ink }}>{view.analysis.status}</span>
+              </div>
+            </>
           )}
 
           {/* Score + Tier */}
@@ -297,10 +267,10 @@ function AgentInspector() {
           )}
 
           {/* Stats grid */}
-          {totalStreams > 0 && (
+          {view && (totalStreams > 0 || totalEarned > 0n) && (
             <div className="grid grid-cols-3 gap-2 text-center pt-1 border-t" style={{ borderColor: T.border }}>
               <div>
-                <div className="text-sm font-bold tabular-nums" style={{ color: T.ink }}>{activeStreams.length}</div>
+                <div className="text-sm font-bold tabular-nums" style={{ color: T.ink }}>{activeCount}</div>
                 <div className="text-xs" style={{ color: T.subtle }}>Active</div>
               </div>
               <div>

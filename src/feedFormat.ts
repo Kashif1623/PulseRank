@@ -19,3 +19,10 @@ export function feedStatusText(p: ScanProgress): string | null {
   if (p.phase === "backfill") return `Loaded the last ${days ?? "few"} days. Loading older history…`;
   return p.complete ? null : `Showing the last ${days ?? "few"} days of activity.`;
 }
+
+/** What the empty feed says. "Scanning" is shown only while a scan is really running, and the RPC being slow is said plainly. */
+export function emptyFeedText(p: ScanProgress, slow: boolean): { title: string; sub: string } {
+  if (p.phase === "recent") return { title: "Scanning recent blocks…", sub: slow ? "The RPC is slow right now. Nothing is lost; events appear as they load." : "Newest blocks first, ready in seconds" };
+  if (p.phase === "retrying") return { title: "RPC is busy, retrying…", sub: "Nothing is lost: the scan resumes where it stopped" };
+  return { title: "Watching for live on-chain events…", sub: "Events appear here as they are confirmed on Arc Mainnet" };
+}

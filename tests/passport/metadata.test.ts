@@ -180,10 +180,10 @@ describe("loading a profile (mock network)", () => {
     const r = await loadAgentProfile({ profileURI: "https://example.com/a.json", profileHash: hash, who }, { fetchImpl: f });
     expect(r.status === "ok" && r.domain.state).toBe("unreachable");
   });
-  test("a site that answers 'no such file' does not vouch (404), unlike one that cannot be read at all", async () => {
+  test("a site that answers 'no such file' (404) is a neutral 'no file', unlike one that cannot be read at all", async () => {
     const f = mk({ "https://example.com/a.json": ok(body), "https://agent.example.com/.well-known/pulserank.json": () => new Response("nope", { status: 404 }) });
     const r = await loadAgentProfile({ profileURI: "https://example.com/a.json", profileHash: hash, who }, { fetchImpl: f });
-    expect(r.status === "ok" && r.domain.state).toBe("mismatch");
+    expect(r.status === "ok" && r.domain.state).toBe("no-file");
     const f500 = mk({ "https://example.com/a.json": ok(body), "https://agent.example.com/.well-known/pulserank.json": () => new Response("err", { status: 500 }) });
     const r2 = await loadAgentProfile({ profileURI: "https://example.com/a.json", profileHash: hash, who }, { fetchImpl: f500 });
     expect(r2.status === "ok" && r2.domain.state).toBe("unreachable");

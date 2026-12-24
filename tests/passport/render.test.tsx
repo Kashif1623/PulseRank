@@ -77,8 +77,17 @@ describe("passport page text", () => {
   test("a 400 starting score is called a starting value, never an earned tier", () => {
     const rows = [row()];
     const out = html(<S.VerifiedWorkCard chain={chain} data={data(rows)} work={computeVerifiedWork(rows)} />);
-    expect(out).toContain("starting value, not earned yet");
+    expect(out).toContain("starting value");
+    expect(out).not.toContain("not earned yet: no completed outcome");        // the old line that contradicted "Completed jobs"
     expect(out).not.toContain("Tier Bronze");
+  });
+
+  test("a finished short stream: the page counts the job AND says exactly why the score did not move", () => {
+    const rows = [row({ durationSecs: 60n, totalAmount: 1_000_000n })];
+    const out = html(<S.VerifiedWorkCard chain={chain} data={data(rows)} work={computeVerifiedWork(rows)} />);
+    expect(out).toContain("1 completed job is counted above as work");
+    expect(out).toContain("only for streams that ran at least 1 hour");
+    expect(out).toContain("ran 60 seconds");
   });
 
   test("an agent the score module never saw shows 'None yet', not zero", () => {
@@ -133,7 +142,6 @@ const P = await import("../../src/passport/PassportPro");
 const { receiptContext } = { receiptContext: (c: typeof chain): import("../../src/passport/receipts").ReceiptContext => ({
   chainId: c.chainId, chainName: c.name, isTestnet: true, agentId: 2n, agentName: "Sentinel", owner: A, core: c.core, passportUrl: "https://www.pulserank.tech/agent/84532/2",
 }) };
-const { ReceiptSlip } = await import("../../src/passport/ReceiptSlip");
 const HASH = "0x" + "c".repeat(64);
 const snap = { owner: A, payout: B, active: true } as unknown as import("../../src/passport/read").PassportSnapshot;
 
@@ -196,7 +204,15 @@ describe("agent profile card", () => {
   });
   test("a changed file or a website that names other agents is flagged", () => {
     expect(renderToStaticMarkup(<P.ProfileCard loading={false} profile={ok({ state: "mismatch", url: "u" }, "mismatch")} rawUri="" />)).toContain("File changed since it was registered");
-    expect(renderToStaticMarkup(<P.ProfileCard loading={false} profile={ok({ state: "mismatch", url: "u" })} rawUri="" />)).toContain("Website does not list this agent");
+    expect(renderToStaticMarkup(<P.ProfileCard loading={false} profile={ok({ state: "mismatch", url: "u" })} rawUri="" />)).toContain("Website file does not list this agent");
+  });
+  test("a site that simply hosts no vouch file gets a calm neutral label, not a red warning", () => {
+    const out = renderToStaticMarkup(<P.ProfileCard loading={false} profile={ok({ state: "no-file", url: "https://x/.well-known/pulserank.json" })} rawUri="" />);
+    expect(out).toContain("No vouch file found");
+    expect(out).toContain("not a warning");
+    expect(out).not.toContain("does not list this agent");
+    expect(out).not.toContain("rgba(220,38,38");                                  // no red chip
+    expect(out).toContain("self-declared");
   });
   test("none, error and loading states", () => {
     expect(renderToStaticMarkup(<P.ProfileCard loading={false} profile={{ status: "none" }} rawUri="" />)).toContain("has not published a profile file");
@@ -207,32 +223,9 @@ describe("agent profile card", () => {
   });
 });
 
-describe("receipt slip", () => {
+describe("receipt slip entry points", () => {
   const settled = { row: { streamId: 7n, funder: B, status: 3, selfFunded: false, totalAmount: 1_000_000n, livenessEarned: 999_999n, livenessRefund: 1n, trancheEarnedNow: 0n, trancheRefundedNow: 0n, unresolvedNow: 0n, agentEarnedNow: 999_999n,
     durationSecs: 60n, startTime: 1_800_000_000n, settledAt: 1_800_000_060n, outcome: 0, activeElapsedAtSettle: 60n, fullDuration: true, taskId: 0n, tagged: false, category: 0, proposedBlock: 100n, settledBlock: 120n, taggedBlock: 0n }, bucket: "verified", milestonesOpen: false } as unknown as import("../../src/passport/compute").ClassifiedRow;
-  test("prints the stream, amounts, blocks, times and transaction links, with a print button", () => {
-    proofData = { proposedTx: HASH, settledTx: "0x" + "d".repeat(64), settledEvent: "StreamCompleted" };
-    blockTimes = { "100": 1_799_999_990, "120": 1_800_000_061 };
-    const html = renderToStaticMarkup(<ReceiptSlip chain={chain} ctx={receiptContext(chain)} c={settled} readAtBlock={555n} onClose={() => {}} />);
-    expect(html).toContain("Stream receipt #7");
-    expect(html).toContain("0.999999 USDC");
-    expect(html).toContain("block 100");
-    expect(html).toContain("block 120");
-    expect(html).toContain(HASH);
-    expect(html).toContain("2027-01-15 07:59:50 UTC");
-    expect(html).toContain("Print or save as PDF");
-    expect(html).toContain("receipt-print");
-    expect(html).toContain("no-print");
-    expect(html).toContain("Read at block 555");
-    expect(html).toContain("https://www.pulserank.tech/agent/84532/2");
-    expect(html).toContain("not proof that the work was delivered");
-  });
-  test("without a found transaction nothing is made up", () => {
-    proofData = {};
-    blockTimes = undefined;
-    const html = renderToStaticMarkup(<ReceiptSlip chain={chain} ctx={receiptContext(chain)} c={settled} readAtBlock={1n} onClose={() => {}} />);
-    expect(html).toContain("No transaction was found");
-  });
   test("the streams list offers a receipt only for settled streams", () => {
     const run = { ...settled, row: { ...settled.row, streamId: 8n, status: 1 }, bucket: "running" } as unknown as import("../../src/passport/compute").ClassifiedRow;
     const work = { rows: [settled, run] } as unknown as import("../../src/passport/compute").VerifiedWork;

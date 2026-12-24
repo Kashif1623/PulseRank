@@ -7,7 +7,7 @@ import {
   type ScanProgress,
 } from "./feedScan";
 import { subscribeLive } from "./liveFeed";
-import { feedStatusText, formatFeedTime } from "./feedFormat";
+import { emptyFeedText, feedStatusText, formatFeedTime } from "./feedFormat";
 import { parseStream } from "./streamVersions";
 
 const ARC_MAINNET_ID = 5042;
@@ -76,6 +76,8 @@ export const ActivityFeed = forwardRef<ActivityFeedHandle, Props>(function Activ
   const [events, setEvents]         = useState<FeedEvent[]>(() => loadCachedEvents());
   const [scan, setScan]             = useState<ScanProgress>({ phase: "recent", coveredFrom: null, latest: null, daysLoaded: null, complete: false });
   const startedRef                  = useRef(false);
+  // The scan talks to a rate-limited public RPC. After a while with no end in sight, say so instead of repeating "scanning".
+  const [slow, setSlow]             = useState(false);
   const client                      = usePublicClient({ chainId: ARC_MAINNET_ID });
 
   // On-chain fallback: read nextStreamId to seed synthetic events when logs are empty
@@ -122,6 +124,12 @@ export const ActivityFeed = forwardRef<ActivityFeedHandle, Props>(function Activ
     loadCachedEvents().forEach(ev => onEvent?.(ev));
     void runFeedScan(client);
   }, [client, onEvent]);
+
+  useEffect(() => {
+    if (scan.phase !== "recent") return;
+    const t = setTimeout(() => setSlow(true), 20_000);
+    return () => { clearTimeout(t); setSlow(false); };
+  }, [scan.phase]);
 
   // Retry while the RPC is busy, and top up the newest blocks when the tab comes back to the foreground.
   useEffect(() => {
@@ -188,21 +196,14 @@ export const ActivityFeed = forwardRef<ActivityFeedHandle, Props>(function Activ
   );
 
   const statusText = feedStatusText(scan);
+  const empty = emptyFeedText(scan, slow);
 
   if (displayEvents.length === 0) {
     return (
       <div className="text-sm text-center py-6" style={{ color: T.subtle }}>
         <Activity size={18} className="mx-auto mb-2 opacity-40" style={{ color: T.accent }} />
-        <p className="font-medium" style={{ color: T.muted }}>
-          {scan.phase === "recent" ? "Scanning recent blocks…"
-            : scan.phase === "retrying" ? "RPC is busy, retrying…"
-            : "Watching for live on-chain events…"}
-        </p>
-        <p className="text-xs mt-0.5">
-          {scan.phase === "recent" ? "Newest blocks first, ready in seconds"
-            : scan.phase === "retrying" ? "Nothing is lost: the scan resumes where it stopped"
-            : "Events appear here as they are confirmed on Arc Mainnet"}
-        </p>
+        <p className="font-medium" style={{ color: T.muted }}>{empty.title}</p>
+        <p className="text-xs mt-0.5">{empty.sub}</p>
       </div>
     );
   }

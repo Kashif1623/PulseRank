@@ -89,6 +89,19 @@ export function parseEurcAmount(text: string): bigint {
   return v;
 }
 
+/**
+ * Whether "Get quote" should be offered, and if not, the plain reason. The button is muted when there is nothing to
+ * swap: no EURC in the wallet, nothing typed, an amount of zero, or more than the wallet holds.
+ */
+export function quoteInputState(text: string, balance: bigint | undefined): { ok: boolean; reason: string | null } {
+  if (balance === 0n) return { ok: false, reason: "This wallet has no EURC to swap." };
+  if (text.trim() === "") return { ok: false, reason: "Enter an amount." };
+  let v: bigint;
+  try { v = parseEurcAmount(text); } catch { return { ok: false, reason: /^\s*0*(\.0*)?\s*$/.test(text) ? "Amount must be more than 0." : "Enter an amount with up to 6 decimals." }; }
+  if (balance !== undefined && v > balance) return { ok: false, reason: "That is more EURC than this wallet holds." };
+  return { ok: true, reason: null };
+}
+
 export function validateOrder(order: SwapOrder): void {
   if (order.amountIn <= 0n) bad("INVALID_INPUT", "Amount must be above zero.");
   if (!Number.isInteger(order.slippageBps) || order.slippageBps < 0) bad("INVALID_INPUT", "Slippage must be a whole number of basis points.");
