@@ -224,3 +224,27 @@ describe("internal smoke-test agents are recognised", () => {
     expect(isTestAgent({})).toBe(false);
   });
 });
+
+// ── the filter hides only genuine test agents ─────────────────────────────────────────────────────────────────
+describe("only a smoke name or an ipfs://smoke link hides an agent", () => {
+  test("real agents stay visible, whatever they are called or link to", () => {
+    for (const name of ["PulseRank Demo", "Sentinel", "Maliks_agent", "ARC Mainnet Sentinel", "Smoke Signals", "smoke-detector", "smoke12x", "x-smoke123", "smokeless", "agent #2"])
+      expect(isTestAgent({ name })).toBe(false);
+    for (const profileURI of ["", "https://example.com/agent.json", "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", "ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG", "data:application/json,%7B%22schema%22%3A%22pulserank-agent%2Fv1%22%7D"])
+      expect(isTestAgent({ name: "Sentinel", profileURI })).toBe(false);
+  });
+  test("exactly the three named test agents and the ipfs://smoke link are hidden, whatever else about them", () => {
+    for (const name of ["smoke802341", "smoke576904", "smoke489996"]) expect(isTestAgent({ name, profileURI: "https://example.com/real.json" })).toBe(true);
+    expect(isTestAgent({ name: "Sentinel", profileURI: "ipfs://smoke" })).toBe(true);
+    // the profile data link and the chain play no part: a smoke NAME is what hides them
+    expect(isTestAgent({ name: "smoke489996", profileURI: "data:application/json,%7B%7D" })).toBe(true);
+  });
+});
+
+describe("npm installs resolve on Vercel's own builder", () => {
+  test("the root .npmrc turns on legacy-peer-deps, which plain `npm install` needs for this dependency tree", async () => {
+    const rc = (await Bun.file(".npmrc").text()).trim().split("\n").map((l) => l.trim());
+    expect(rc).toContain("legacy-peer-deps=true");
+    expect(JSON.parse(await Bun.file("vercel.json").text()).installCommand).toContain("--legacy-peer-deps");   // still set for the app build
+  });
+});
