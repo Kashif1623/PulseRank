@@ -1,6 +1,6 @@
-// The EURC approval: exactly the swap amount, only to the official V2 router, never unlimited.
+// The approval: exactly the swap amount of the input token (EURC or USDC), only to the official V2 router, never unlimited.
 import { decodeFunctionData, encodeFunctionData, erc20Abi, isAddressEqual, maxUint256, type Address, type Hex } from "viem";
-import { EURC_ADDRESS, PEACH_V2_ROUTER } from "./constants";
+import { EURC_ADDRESS, PEACH_V2_ROUTER, USDC_ADDRESS } from "./constants";
 import { PeachSwapError } from "./errors";
 
 export interface ApprovalCall {
@@ -10,10 +10,13 @@ export interface ApprovalCall {
   amount: bigint;
 }
 
-export function buildExactApproval(amountIn: bigint): ApprovalCall {
+const isPinnedToken = (a: Address): boolean => isAddressEqual(a, EURC_ADDRESS) || isAddressEqual(a, USDC_ADDRESS);
+
+export function buildExactApproval(amountIn: bigint, token: Address = EURC_ADDRESS): ApprovalCall {
   if (amountIn <= 0n || amountIn >= maxUint256) throw new PeachSwapError("INVALID_INPUT", "Approval amount must be a positive, finite amount.");
+  if (!isPinnedToken(token)) throw new PeachSwapError("TOKEN_MISMATCH", "Only EURC and USDC can be approved here.");
   return {
-    to: EURC_ADDRESS,
+    to: token,
     spender: PEACH_V2_ROUTER,
     amount: amountIn,
     data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [PEACH_V2_ROUTER, amountIn] }),
@@ -21,8 +24,8 @@ export function buildExactApproval(amountIn: bigint): ApprovalCall {
 }
 
 /** Decodes the calldata we are about to send and refuses anything that is not the exact swap approval. */
-export function assertExactApproval(call: { to: Address; data: Hex }, amountIn: bigint): void {
-  if (!isAddressEqual(call.to, EURC_ADDRESS)) throw new PeachSwapError("TOKEN_MISMATCH", "Approval is not for EURC.");
+export function assertExactApproval(call: { to: Address; data: Hex }, amountIn: bigint, token: Address = EURC_ADDRESS): void {
+  if (!isPinnedToken(token) || !isAddressEqual(call.to, token)) throw new PeachSwapError("TOKEN_MISMATCH", "Approval is not for the token being swapped.");
   let decoded;
   try {
     decoded = decodeFunctionData({ abi: erc20Abi, data: call.data });

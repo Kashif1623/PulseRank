@@ -21,6 +21,21 @@ export const EURC_DECIMALS = 6;
 export const USDC_ADDRESS: Address = getAddress("0x3600000000000000000000000000000000000000");
 export const USDC_DECIMALS = 6;
 
+/** The only two tokens this integration will ever swap, and the only two directions between them. */
+export type SwapDirection = "EURC_TO_USDC" | "USDC_TO_EURC";
+export interface SwapToken { symbol: "EURC" | "USDC"; address: Address; decimals: number }
+export const EURC: SwapToken = { symbol: "EURC", address: EURC_ADDRESS, decimals: EURC_DECIMALS };
+export const USDC: SwapToken = { symbol: "USDC", address: USDC_ADDRESS, decimals: USDC_DECIMALS };
+export const DIRECTIONS: Readonly<Record<SwapDirection, { tokenIn: SwapToken; tokenOut: SwapToken }>> = {
+  EURC_TO_USDC: { tokenIn: EURC, tokenOut: USDC },
+  USDC_TO_EURC: { tokenIn: USDC, tokenOut: EURC },
+};
+export const DEFAULT_DIRECTION: SwapDirection = "EURC_TO_USDC";
+export const isDirection = (x: unknown): x is SwapDirection => typeof x === "string" && Object.prototype.hasOwnProperty.call(DIRECTIONS, x);
+
+/** USDC is also the gas token on Arc, so "Max" for a USDC input leaves this much (0.05 USDC) for network fees. */
+export const USDC_FEE_RESERVE = 50_000n;
+
 export const ARC_MAINNET_RPC = "https://rpc.mainnet.arc.io";
 
 export const DEFAULT_SLIPPAGE_BPS = 50;

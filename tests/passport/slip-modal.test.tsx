@@ -8,10 +8,8 @@ Object.assign(globalThis, { window: win, document: win.document, navigator: win.
 const HASH_A = "0x" + "a".repeat(64);
 const HASH_B = "0x" + "b".repeat(64);
 const HASH_C = "0x" + "c".repeat(64);
-const pngCalls: { pixelRatio: number; backgroundColor: string }[] = [];
-mock.module("html-to-image", () => ({
-  toBlob: async (_n: unknown, o: { pixelRatio: number; backgroundColor: string }) => { pngCalls.push(o); return new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }); },
-}));
+import { installHtmlToImageMock, pngCalls } from "../helpers/html-to-image-mock";
+installHtmlToImageMock();
 mock.module("../../src/passport/usePassport", () => ({
   useRowProof: () => ({ isLoading: false, data: { proposedTx: HASH_A, settledTx: HASH_B, settledEvent: "StreamCompleted", taggedTx: HASH_C } }),
   useBlockTimes: () => ({ isLoading: false, data: { "100": 1_799_999_990, "120": 1_800_000_061 } }),

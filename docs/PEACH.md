@@ -1,4 +1,4 @@
-# EURC to USDC swap via Peach (Arc Mainnet)
+# EURC and USDC swap via Peach (Arc Mainnet)
 
 A panel in the funding form lets a wallet that holds EURC swap it to USDC before funding a stream. It uses
 Peach Router V2 in "direct allowance" mode: the wallet approves the router for the exact swap amount, then the
@@ -43,7 +43,28 @@ that is not the pinned one.
 ## Switch it off
 Set `VITE_PEACH_SWAP=off` in the hosting environment to hide the panel.
 
+## Both directions
+A two-button switch picks **EURC to USDC** or **USDC to EURC**. Each direction has exactly one pinned token pair, router
+and spender; a quote for any other token, or for the opposite direction, is refused (`TOKEN_MISMATCH`). The approval is
+for the **input** token and exactly the swap amount. Read-only quotes (no transaction) were requested from
+`https://api.peach.ag/arc` for both directions and both came back on the official V2 router
+`0xb3401Af65D38cc51cAeC2DaC2D75cbC33525023d` and passed every check here. For a USDC input, **Max** leaves 0.05 USDC
+because USDC also pays the network fee on Arc.
+
+## The swap receipt
+After a confirmed swap, **Receipt** opens a slip built from the **confirmed transaction** (its receipt and block), never
+from the quote: Arc Mainnet (5042), block, UTC time, direction, exact amount paid and received, the effective rate, the
+pinned router, the transaction hash with an explorer link, and a QR that opens that transaction. It carries the note
+"Onchain swap receipt — not a tax invoice; verify directly on explorer." Save PNG (2x, white), Save PDF (print dialog)
+and Share (the PNG as a file; otherwise the link is copied and the PNG saved). If the block time cannot be read the slip
+says so instead of showing a guess.
+
+## Not tested live
+No swap has been sent from this project. The receipt, both directions and every check run on recorded real quotes and
+clearly labelled mock confirmations. A real swap with real EURC or USDC, the live approval and the OS share sheet and
+print dialog have not been exercised.
+
 ## Tests
-`bun test tests/peach` (48 tests): pure validation and error mapping, the exact-approval builder, quote parsing and
-tamper tests against a recorded real API response (`tests/peach/fixtures/quote-eurc-usdc.json`, replayed with a fake
+`bun test tests/peach`: pure validation and error mapping, the exact-approval builder, quote parsing and
+tamper tests against a recorded real API response (`tests/peach/fixtures/quote-eurc-usdc.json` and `quote-usdc-eurc.json`, replayed with a fake
 fetch), and the panel's states. `tests/peach/capture-fixture.ts` re-records the fixture from the live API.

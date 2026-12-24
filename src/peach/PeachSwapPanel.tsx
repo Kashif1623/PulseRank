@@ -1,4 +1,4 @@
-// "Swap EURC to USDC via Peach" card for the funding form. Active on Arc Mainnet only; the quote, approval and
+// "Swap EURC to USDC via Peach" card for the funding form (and back: USDC to EURC). Active on Arc Mainnet only; the quote, approval and
 // swap are all checked in src/peach/*. Set VITE_PEACH_SWAP=off to hide it entirely.
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,11 +7,12 @@ import { useAccount, useReadContract, useSwitchChain } from "wagmi";
 import { ArrowLeftRight, ChevronDown, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { buildAddressExplorerUrl, buildTxExplorerUrl } from "../onchain-facts";
 import {
-  DEFAULT_SLIPPAGE_BPS, EURC_ADDRESS, MAX_SLIPPAGE_BPS, PEACH_CHAIN_ID, PEACH_V2_ROUTER, SLIPPAGE_PRESETS_BPS,
+  DEFAULT_DIRECTION, DEFAULT_SLIPPAGE_BPS, DIRECTIONS, MAX_SLIPPAGE_BPS, PEACH_CHAIN_ID, PEACH_V2_ROUTER, SLIPPAGE_PRESETS_BPS, USDC_FEE_RESERVE, type SwapDirection,
 } from "./constants";
 import { friendlyMessage } from "./errors";
 import { formatUnits6, quoteInputState } from "./validate";
 import { usePeachSwap } from "./usePeachSwap";
+import { SwapReceiptSlip } from "./SwapReceiptSlip";
 
 const ink = "#0f172a";
 const subtle = "#64748b";
@@ -34,6 +35,9 @@ export function PeachSwapPanel() {
   const { switchChain } = useSwitchChain();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [direction, setDirection] = useState<SwapDirection>(DEFAULT_DIRECTION);
+  const [showSlip, setShowSlip] = useState(false);
+  const { tokenIn, tokenOut } = DIRECTIONS[direction];
   const [amount, setAmount] = useState("");
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
   const [customSlippage, setCustomSlippage] = useState("");
@@ -41,12 +45,15 @@ export function PeachSwapPanel() {
   const onArc = chainId === PEACH_CHAIN_ID;
 
   const balance = useReadContract({
-    address: EURC_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: address ? [address] : undefined,
+    address: tokenIn.address, abi: erc20Abi, functionName: "balanceOf", args: address ? [address] : undefined,
     chainId: PEACH_CHAIN_ID, query: { enabled: open && onArc && !!address, refetchInterval: 15_000 },
   });
-  const { state, getQuote, approve, swap, reset } = usePeachSwap(balance.data);
-  // Nothing to quote when the wallet holds no EURC or the amount is empty, zero or more than the balance.
-  const quoteReady = quoteInputState(amount, balance.data);
+  const { state, getQuote, approve, swap, reset } = usePeachSwap(balance.data, direction);
+  // Nothing to quote when the wallet holds none of the input token or the amount is empty, zero or more than the balance.
+  const quoteReady = quoteInputState(amount, balance.data, tokenIn.symbol);
+  const chooseDirection = (d: SwapDirection) => { if (d !== direction) { setDirection(d); setAmount(""); setShowSlip(false); reset(); } };
+  const maxAmount = (): bigint | undefined => (balance.data === undefined ? undefined
+    : tokenIn.symbol === "USDC" ? (balance.data > USDC_FEE_RESERVE ? balance.data - USDC_FEE_RESERVE : 0n) : balance.data);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +86,7 @@ export function PeachSwapPanel() {
         <span className="flex min-w-0 items-start gap-2" style={{ color: ink }}>
           <ArrowLeftRight size={16} color={accent} className="mt-0.5 shrink-0" />
           <span className="min-w-0">
-            <span className="block text-sm font-semibold">Need USDC? Swap EURC to USDC</span>
+            <span className="block text-sm font-semibold">{direction === "EURC_TO_USDC" ? "Need USDC? Swap EURC to USDC" : "Swap USDC to EURC"}</span>
             <span className="block text-xs font-normal" style={{ color: subtle }}>via Peach · Arc Mainnet</span>
           </span>
         </span>
@@ -102,17 +109,29 @@ export function PeachSwapPanel() {
 
       {open && onArc && (
         <div className="mt-4 space-y-3">
+          <div role="group" aria-label="Swap direction" className="grid grid-cols-2 gap-2">
+            {(["EURC_TO_USDC", "USDC_TO_EURC"] as const).map(d => (
+              <button key={d} type="button" disabled={busy} aria-pressed={direction === d} onClick={() => chooseDirection(d)}
+                      className="rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                      style={direction === d ? { background: accent, color: "#fff" } : { ...field }}>
+                {DIRECTIONS[d].tokenIn.symbol} → {DIRECTIONS[d].tokenOut.symbol}
+              </button>
+            ))}
+          </div>
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: subtle }}>EURC to swap</label>
-              <span className="text-xs" style={{ color: subtle }}>Balance: {balance.data === undefined ? "…" : formatUnits6(balance.data)} EURC</span>
+              <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: subtle }}>{tokenIn.symbol} to swap</label>
+              <span className="text-xs" style={{ color: subtle }}>Balance: {balance.data === undefined ? "…" : formatUnits6(balance.data)} {tokenIn.symbol}</span>
             </div>
             <div className="flex gap-2">
               <input className="flex-1 rounded-xl px-3 py-2 text-sm" style={field} inputMode="decimal" placeholder="e.g. 25.00" value={amount}
                      onChange={e => { setAmount(e.target.value); reset(); }} disabled={busy} />
               <button type="button" className="rounded-xl px-3 text-xs font-semibold" style={{ ...field, color: accent }}
-                      onClick={() => { if (balance.data !== undefined) { setAmount(formatUnits6(balance.data)); reset(); } }} disabled={busy}>Max</button>
+                      onClick={() => { const m = maxAmount(); if (m !== undefined) { setAmount(formatUnits6(m)); reset(); } }} disabled={busy}>Max</button>
             </div>
+            {tokenIn.symbol === "USDC" && (
+              <p className="mt-1 text-[11px]" style={{ color: subtle }}>USDC also pays the network fee on Arc, so Max keeps {formatUnits6(USDC_FEE_RESERVE)} USDC in your wallet.</p>
+            )}
           </div>
 
           <div>
@@ -139,10 +158,10 @@ export function PeachSwapPanel() {
 
           {q && state.step !== "done" && (
             <div className="rounded-xl p-3 space-y-1.5" style={{ background: "rgba(240,249,255,0.8)", border: "1px solid rgba(186,230,253,0.9)" }}>
-              <Row label="You pay">{formatUnits6(q.amountIn)} EURC</Row>
-              <Row label="You get (expected)">{formatUnits6(q.expectAmountOut)} USDC</Row>
-              <Row label="Rate">1 EURC = {q.rateText} USDC</Row>
-              <Row label="Minimum received">{formatUnits6(q.minAmountOut)} USDC</Row>
+              <Row label="You pay">{formatUnits6(q.amountIn)} {q.tokenIn.symbol}</Row>
+              <Row label="You get (expected)">{formatUnits6(q.expectAmountOut)} {q.tokenOut.symbol}</Row>
+              <Row label="Rate">1 {q.tokenIn.symbol} = {q.rateText} {q.tokenOut.symbol}</Row>
+              <Row label="Minimum received">{formatUnits6(q.minAmountOut)} {q.tokenOut.symbol}</Row>
               <Row label="Slippage">{pct(q.requestedSlippageBps)}</Row>
               <Row label="Route">{q.providers.join(" + ") || "—"}</Row>
               <Row label="Router (official V2)">
@@ -154,14 +173,14 @@ export function PeachSwapPanel() {
               <p className="flex items-start gap-1.5 text-[11px] pt-1" style={{ color: subtle }}>
                 <ShieldCheck size={13} className="shrink-0 mt-px" color={accent} />
                 {state.needsApproval
-                  ? `Step 1 approves exactly ${formatUnits6(q.amountIn)} EURC to this router, never unlimited.`
+                  ? `Step 1 approves exactly ${formatUnits6(q.amountIn)} ${q.tokenIn.symbol} to this router, never unlimited.`
                   : "Approval already covers this swap."} The router is upgradeable by Peach, so approvals stay limited to the swap amount.
               </p>
               <div className="flex gap-2 pt-1">
                 {state.needsApproval && (
                   <button type="button" disabled={busy || expired} onClick={() => void approve()}
                           className="flex-1 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ background: accent }}>
-                    {state.step === "approving" ? "Approving…" : `Approve ${formatUnits6(q.amountIn)} EURC`}
+                    {state.step === "approving" ? "Approving…" : `Approve ${formatUnits6(q.amountIn)} ${q.tokenIn.symbol}`}
                   </button>
                 )}
                 <button type="button" disabled={busy || expired || state.needsApproval} onClick={() => void swap()}
@@ -180,12 +199,19 @@ export function PeachSwapPanel() {
 
           {state.step === "done" && state.swapHash && (
             <div className="rounded-xl p-3 text-xs space-y-1" style={{ background: "rgba(236,253,245,0.9)", border: "1px solid rgba(110,231,183,0.9)", color: ink }}>
-              <p className="font-semibold">Swap complete. Received {state.received !== undefined ? formatUnits6(state.received) : "—"} USDC.</p>
-              <a href={buildTxExplorerUrl(PEACH_CHAIN_ID, state.swapHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1" style={{ color: accent }}>
-                {short(state.swapHash)} <ExternalLink size={11} />
-              </a>
+              <p className="font-semibold">Swap complete. Received {state.received !== undefined ? formatUnits6(state.received) : "—"} {tokenOut.symbol}.</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <a href={buildTxExplorerUrl(PEACH_CHAIN_ID, state.swapHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1" style={{ color: accent }}>
+                  {short(state.swapHash)} <ExternalLink size={11} />
+                </a>
+                {state.receipt && (
+                  <button type="button" onClick={() => setShowSlip(true)} className="rounded-lg px-3 py-1 text-xs font-semibold text-white" style={{ background: accent }}>Receipt</button>
+                )}
+              </div>
             </div>
           )}
+
+          {showSlip && state.receipt && <SwapReceiptSlip data={state.receipt} onClose={() => setShowSlip(false)} />}
 
           {state.error && (
             <p className="text-xs rounded-lg p-2.5" style={{ background: "rgba(254,242,242,0.9)", color: "#b91c1c" }}>{friendlyMessage(state.error.code)}</p>

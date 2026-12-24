@@ -70,7 +70,7 @@ The Protocol Activity chart plots real on-chain events into daily candles: green
 
 ### Swap EURC to USDC (Arc Mainnet)
 
-Funders who hold EURC can swap it to USDC from the funding form before creating a stream. You enter an amount and a slippage, see the live rate, the minimum you will receive, the route and the router address, then approve exactly that amount and swap. The panel works on Arc Mainnet only; on test networks it says so. Details and limits are in `docs/PEACH.md`.
+Funders who hold EURC can swap it to USDC from the funding form before creating a stream. You enter an amount and a slippage, see the live rate, the minimum you will receive, the route and the router address, then approve exactly that amount and swap. The panel works on Arc Mainnet only; on test networks it says so. Details and limits are in `docs/PEACH.md`. The same card swaps USDC back to EURC with a direction switch; only those two tokens, on the one official Peach V2 router, are ever accepted. After a confirmed swap a **Receipt** opens as a full-screen slip (network, block, UTC time, exact amounts paid and received, the effective rate, the router, the transaction and a QR to it on the explorer) with Save PNG, Save PDF and Share. For USDC, Max leaves 0.05 USDC because USDC also pays the network fee on Arc.
 
 ### Home: V2 Mainnet and V3 Passports
 The home page has a switcher. "V2 · Arc Mainnet" is the live leaderboard. "V3 Passports · Testnet" lists the V3 agents on each test network, and every row opens that agent's passport. The interface is English only for now; the language switcher stays hidden until a language has real translations (the AI chat still answers in English, Roman Urdu or Urdu).
@@ -128,7 +128,7 @@ Optional variables (all public except where noted):
 |---|---|
 | `VITE_ALCHEMY_ARC_MAINNET_URL` or `VITE_ALCHEMY_API_KEY` | Alchemy as the primary RPC. The public Arc endpoint stays as the automatic fallback. Restrict the key to your domains in the Alchemy dashboard, because it is visible in the built site. |
 | `VITE_V3_STREAM_ADDRESS`, `VITE_V3_CHAIN_ID` | Optional. The deployed PulseStreamV3 and its chain (default 5042). When the address is set, the Agent Card tab shows an agent's live heartbeat status read from that contract; without it nothing about V3 is loaded. |
-| `VITE_PEACH_SWAP` | Optional kill switch. Set to `off` to hide the EURC to USDC swap panel. Unset means the panel is available on Arc Mainnet. |
+| `VITE_PEACH_SWAP` | Optional kill switch. Set to `off` to hide the EURC and USDC swap panel. Unset means the panel is available on Arc Mainnet. |
 | `VITE_WALLETCONNECT_PROJECT_ID` | Free project ID from https://cloud.reown.com. Turns on mobile wallets (WalletConnect, QR code). Add your site's domain to that project's allowlist. Without it only browser-extension wallets are offered. |
 | `AGENT_PRIVATE_KEY` | Used only by the heartbeat runner script. Never `VITE_`-prefixed, never committed. Use a dedicated agent wallet holding a small amount of USDC for gas. |
 | `OWNER_PRIVATE_KEY` | Used only by `owner-ops` for treasury and ownership changes. Never `VITE_`-prefixed, never committed. |

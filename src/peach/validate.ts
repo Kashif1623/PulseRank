@@ -3,7 +3,8 @@
 // (the SDK decodes it), not only the JSON fields around it.
 import { isAddressEqual, type Address, type Hex } from "viem";
 import {
-  EURC_ADDRESS, EURC_DECIMALS, MAX_PLAN_LIFETIME_SECS, MAX_SLIPPAGE_BPS, PEACH_CHAIN_ID, PEACH_V2_ROUTER, USDC_ADDRESS,
+  DEFAULT_DIRECTION, DIRECTIONS, EURC_DECIMALS, MAX_PLAN_LIFETIME_SECS, MAX_SLIPPAGE_BPS, PEACH_CHAIN_ID, PEACH_V2_ROUTER, isDirection,
+  type SwapDirection, type SwapToken,
 } from "./constants";
 import { PeachSwapError } from "./errors";
 
@@ -47,16 +48,21 @@ export interface PreparedLike {
 
 export interface SwapOrder {
   owner: Address;
-  /** EURC base units (6 decimals). */
+  /** Input token base units (EURC and USDC both have 6 decimals). */
   amountIn: bigint;
   slippageBps: number;
+  /** EURC to USDC (the default) or USDC to EURC. Nothing else exists. */
+  direction?: SwapDirection;
 }
 
 export interface ValidatedQuote {
+  direction: SwapDirection;
+  tokenIn: SwapToken;
+  tokenOut: SwapToken;
   amountIn: bigint;
   expectAmountOut: bigint;
   minAmountOut: bigint;
-  /** USDC per 1 EURC, 6 decimals, as plain text. */
+  /** Output tokens per 1 input token, 6 decimals, as plain text. */
   rateText: string;
   requestedSlippageBps: number;
   effectiveSlippageBps: number;
@@ -79,30 +85,40 @@ export function formatUnits6(v: bigint): string {
   return `${s.slice(0, -EURC_DECIMALS)}.${s.slice(-EURC_DECIMALS)}`;
 }
 
-/** Strict EURC amount parser: digits with up to 6 decimals, nothing else. */
-export function parseEurcAmount(text: string): bigint {
+/** The pinned direction of an order. An unknown direction is refused, never guessed. */
+export function directionOf(order: Pick<SwapOrder, "direction">): { direction: SwapDirection; tokenIn: SwapToken; tokenOut: SwapToken } {
+  const direction = order.direction ?? DEFAULT_DIRECTION;
+  if (!isDirection(direction)) throw new PeachSwapError("INVALID_INPUT", "Only EURC to USDC and USDC to EURC are supported.");
+  return { direction, ...DIRECTIONS[direction] };
+}
+
+/** Strict amount parser for a 6-decimal token: digits with up to 6 decimals, nothing else. */
+export function parseTokenAmount(text: string, symbol: "EURC" | "USDC" = "EURC"): bigint {
   const t = text.trim();
-  if (!/^\d+(\.\d{1,6})?$/.test(t)) throw new PeachSwapError("INVALID_INPUT", "Enter a EURC amount with up to 6 decimals.");
+  if (!/^\d+(\.\d{1,6})?$/.test(t)) throw new PeachSwapError("INVALID_INPUT", `Enter a ${symbol} amount with up to 6 decimals.`);
   const [whole, frac = ""] = t.split(".");
   const v = BigInt(whole) * 10n ** BigInt(EURC_DECIMALS) + BigInt(frac.padEnd(EURC_DECIMALS, "0"));
   if (v <= 0n) throw new PeachSwapError("INVALID_INPUT", "Enter an amount above zero.");
   return v;
 }
 
+export const parseEurcAmount = (text: string): bigint => parseTokenAmount(text, "EURC");
+
 /**
  * Whether "Get quote" should be offered, and if not, the plain reason. The button is muted when there is nothing to
  * swap: no EURC in the wallet, nothing typed, an amount of zero, or more than the wallet holds.
  */
-export function quoteInputState(text: string, balance: bigint | undefined): { ok: boolean; reason: string | null } {
-  if (balance === 0n) return { ok: false, reason: "This wallet has no EURC to swap." };
+export function quoteInputState(text: string, balance: bigint | undefined, symbol: "EURC" | "USDC" = "EURC"): { ok: boolean; reason: string | null } {
+  if (balance === 0n) return { ok: false, reason: `This wallet has no ${symbol} to swap.` };
   if (text.trim() === "") return { ok: false, reason: "Enter an amount." };
   let v: bigint;
-  try { v = parseEurcAmount(text); } catch { return { ok: false, reason: /^\s*0*(\.0*)?\s*$/.test(text) ? "Amount must be more than 0." : "Enter an amount with up to 6 decimals." }; }
-  if (balance !== undefined && v > balance) return { ok: false, reason: "That is more EURC than this wallet holds." };
+  try { v = parseTokenAmount(text, symbol); } catch { return { ok: false, reason: /^\s*0*(\.0*)?\s*$/.test(text) ? "Amount must be more than 0." : "Enter an amount with up to 6 decimals." }; }
+  if (balance !== undefined && v > balance) return { ok: false, reason: `That is more ${symbol} than this wallet holds.` };
   return { ok: true, reason: null };
 }
 
 export function validateOrder(order: SwapOrder): void {
+  directionOf(order);
   if (order.amountIn <= 0n) bad("INVALID_INPUT", "Amount must be above zero.");
   if (!Number.isInteger(order.slippageBps) || order.slippageBps < 0) bad("INVALID_INPUT", "Slippage must be a whole number of basis points.");
   if (order.slippageBps > MAX_SLIPPAGE_BPS) bad("SLIPPAGE_TOO_HIGH", `Slippage above ${MAX_SLIPPAGE_BPS / 100}% is not allowed.`);
@@ -110,6 +126,7 @@ export function validateOrder(order: SwapOrder): void {
 
 export function validatePrepared(p: PreparedLike, order: SwapOrder, nowSec: number): ValidatedQuote {
   validateOrder(order);
+  const { direction, tokenIn, tokenOut } = directionOf(order);
   const plan = p.execution.plan;
 
   if (p.status !== "TRANSACTION_READY" || p.executionMode !== "DIRECT_ALLOWANCE") bad("INVALID_RESPONSE", "Quote is not a ready direct-allowance swap.");
@@ -131,9 +148,9 @@ export function validatePrepared(p: PreparedLike, order: SwapOrder, nowSec: numb
     if (!eq(who, order.owner)) bad("RECIPIENT_MISMATCH", `Quote names ${who}, not your wallet ${order.owner}.`);
   }
 
-  // 5. EURC in, USDC out, both in the response and in the signed plan.
-  for (const t of [p.tokenIn, plan.tokenIn]) if (!eq(t, EURC_ADDRESS)) bad("TOKEN_MISMATCH", `Input token is ${t}, not EURC.`);
-  for (const t of [p.tokenOut, plan.tokenOut]) if (!eq(t, USDC_ADDRESS)) bad("TOKEN_MISMATCH", `Output token is ${t}, not USDC.`);
+  // 5. exactly the pinned pair for the chosen direction, in the response and in the signed plan. Any other token is refused.
+  for (const t of [p.tokenIn, plan.tokenIn]) if (!eq(t, tokenIn.address)) bad("TOKEN_MISMATCH", `Input token is ${t}, not ${tokenIn.symbol}.`);
+  for (const t of [p.tokenOut, plan.tokenOut]) if (!eq(t, tokenOut.address)) bad("TOKEN_MISMATCH", `Output token is ${t}, not ${tokenOut.symbol}.`);
 
   // 6. exactly the amount asked, all of it.
   if (p.amountIn !== order.amountIn || plan.amountIn !== order.amountIn) bad("AMOUNT_MISMATCH", "Quoted input differs from the amount you entered.");
@@ -158,6 +175,7 @@ export function validatePrepared(p: PreparedLike, order: SwapOrder, nowSec: numb
   // Informational only (nearest basis point). The strict minimum-received check is above.
   const effective = Number(((p.expectAmountOut - p.tx.amountOutMin) * 20_000n + p.expectAmountOut) / (2n * p.expectAmountOut));
   return {
+    direction, tokenIn, tokenOut,
     amountIn: p.amountIn,
     expectAmountOut: p.expectAmountOut,
     minAmountOut: p.tx.amountOutMin,
