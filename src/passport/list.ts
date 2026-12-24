@@ -3,6 +3,7 @@
 import { parseAbi } from "viem";
 import { passportViewsAbi } from "./abi.generated";
 import type { ReadClient } from "./read";
+import { isTestAgentRow } from "./testAgents";
 
 const registryAbi = parseAbi(["function agentCount() view returns (uint256)"]);
 
@@ -42,8 +43,13 @@ export async function loadAgentList(
     });
   });
   // Agents that have a score first (highest first), then the ones without one by newest id.
+  // Internal smoke-test agents are never listed publicly (and do not count towards the total shown).
+  const visible = rows.filter((r) => !isTestAgentRow(r.name, r.profileURI));
+  const hidden = rows.length - visible.length;
+  rows.length = 0;
+  rows.push(...visible);
   rows.sort((a, b) => Number(b.scoreInitialized) - Number(a.scoreInitialized) || b.score - a.score || Number(b.agentId - a.agentId));
-  return { total, rows };
+  return { total: total - BigInt(hidden), rows };
 }
 
 /** Same-origin link used inside the app; the QR code and shared links use passportUrl() with the production host. */

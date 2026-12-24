@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount, usePublicClient } from "wagmi";
 import { Send } from "lucide-react";
-import { runAssistant, type AssistantReply, type ChatAction, type ThinkStep } from "./engine";
+import { type AssistantReply, type ChatAction, type ThinkStep } from "./engine";
+import { runSmartAssistant } from "./smart";
 import { ThinkingBox } from "./ThinkingBox";
 
 const ARC_MAINNET_ID = 5042;
@@ -89,7 +90,7 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
     setBusy(true);
     const patch = (p: Partial<Msg>) => setMsgs(prev => prev.map(m => (m.id === aiId ? { ...m, ...p } : m)));
     try {
-      const reply: AssistantReply = await runAssistant(
+      const reply: AssistantReply = await runSmartAssistant(
         q,
         { wallet: address, walletChainId: chainId, client: client },
         steps => patch({ steps }),

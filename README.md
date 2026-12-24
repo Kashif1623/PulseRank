@@ -83,6 +83,15 @@ The passport also shows the agent's registry record (ACTIVE or DEACTIVATED, ever
 
 Each settled stream has a one-page receipt in a full-screen window: **Save PNG** (a sharp 2x picture for your phone gallery), **Save PDF** (the browser's print dialog, slip only) and **Share** (sends the picture to WhatsApp, Telegram, X and others where the browser allows it; otherwise it copies the transaction link and saves the picture). A full-duration stream that returns a few millionths of a USDC says so plainly as rounding dust. The score line explains the exact reason when a counted job has not moved the score, for example a stream shorter than one hour. A site that hosts no vouch file shows a neutral "No vouch file found". Agents that share one wallet carry a small "Shared wallet" note, and an agent the score contract has not scored yet shows "Unrated" instead of a tier.
 
+### More on the V3 passport
+- **Aevum track record.** If the owner wallet has a record on app.aevumprotocol.io, the passport shows its right, wrong and abandoned call counts in a separate block (or "too few calls to judge"), with a link to check it. It is read-only, cached for 5 minutes per wallet, hidden if Aevum does not answer, and never mixed into the PulseRank score.
+- **Client concentration.** A neutral note on how many different clients funded the counted streams and how much the top client accounts for. It is informational and does not change the onchain score. (PulseRank has no ratings list, so this uses the clients who funded counted streams.)
+- **Health check.** Shows whether the payout wallet is the registered owner, and, only if you press "Run live check", whether the agent's own public https endpoint answers.
+- Internal test agents are never listed or described anywhere public.
+
+### PulseRank AI assistant
+The chat answers from the built-in knowledge and live wallet scans. If you add a server-side key (`OPENAI_API_KEY` or `GROQ_API_KEY`), questions are also answered by a model that is told the current page's facts. Without a key, or if it is slow or down, the built-in assistant answers by itself with no error shown. See `docs/AI-ASSISTANT.md`.
+
 ## Upgrading the stream contract
 
 See [docs/UPGRADE_PulseStreamV2.md](docs/UPGRADE_PulseStreamV2.md) for the deploy, relink, verify and `deploy:patch` steps.
@@ -129,6 +138,9 @@ Optional variables (all public except where noted):
 | `VITE_ALCHEMY_ARC_MAINNET_URL` or `VITE_ALCHEMY_API_KEY` | Alchemy as the primary RPC. The public Arc endpoint stays as the automatic fallback. Restrict the key to your domains in the Alchemy dashboard, because it is visible in the built site. |
 | `VITE_V3_STREAM_ADDRESS`, `VITE_V3_CHAIN_ID` | Optional. The deployed PulseStreamV3 and its chain (default 5042). When the address is set, the Agent Card tab shows an agent's live heartbeat status read from that contract; without it nothing about V3 is loaded. |
 | `VITE_PEACH_SWAP` | Optional kill switch. Set to `off` to hide the EURC and USDC swap panel. Unset means the panel is available on Arc Mainnet. |
+| `OPENAI_API_KEY` | Optional, **server side only** (Vercel project settings, never a `VITE_` variable). Lets `/api/chat` answer with a model. Unset means the built-in assistant answers. |
+| `GROQ_API_KEY` | Optional alternative to `OPENAI_API_KEY`, server side only. |
+| `OPENAI_MODEL`, `GROQ_MODEL` | Optional model names for the two providers above. |
 | `VITE_WALLETCONNECT_PROJECT_ID` | Free project ID from https://cloud.reown.com. Turns on mobile wallets (WalletConnect, QR code). Add your site's domain to that project's allowlist. Without it only browser-extension wallets are offered. |
 | `AGENT_PRIVATE_KEY` | Used only by the heartbeat runner script. Never `VITE_`-prefixed, never committed. Use a dedicated agent wallet holding a small amount of USDC for gas. |
 | `OWNER_PRIVATE_KEY` | Used only by `owner-ops` for treasury and ownership changes. Never `VITE_`-prefixed, never committed. |

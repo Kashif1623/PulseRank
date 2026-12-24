@@ -1,7 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { PASSPORT_CHAINS, PASSPORT_PENDING_CHAINS, passportChain } from "./config";
-import { computeVerifiedWork } from "./compute";
+import { computeVerifiedWork, describeScore } from "./compute";
+import { raterConcentration } from "./concentration";
+import { buildPassportContext } from "./assistantContext";
+import { pickHealthEndpoint, sameWallet } from "./health";
+import { isTestAgent } from "./testAgents";
+import { AevumCard, ConcentrationCard, HealthCard, useAevumRecord } from "./PassportExtras";
+import { setViewContext } from "../ai/viewContext";
+import { AiWidget } from "../AiWidget";
 import { passportUrl } from "./proofLinks";
 import { AgentNotFoundError } from "./read";
 import { useAgentProfile, usePassport, usePreRegistration, useRegistryHistory } from "./usePassport";
@@ -19,6 +26,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </a>
         <h1 className="text-lg font-semibold" style={{ color: T.ink }}>Agent Passport</h1>
         {children}
+        <AiWidget />
         <footer className="pt-2 text-center">
           <a href="https://studio.arc.io" target="_blank" rel="noopener noreferrer" className="text-xs" style={{ color: T.subtle }}>Built with Arc Studio</a>
         </footer>
@@ -46,6 +54,29 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   // "Now" for relative times is read once when the page opens, so rendering stays pure.
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
   const work = useMemo(() => (data ? computeVerifiedWork(data.rows) : null), [data]);
+  const aevum = useAevumRecord(data?.snapshot.owner);
+  const testAgent = !!data && isTestAgent({ name: agentName(data.snapshot.name), profileURI: data.snapshot.profileURI });
+  const concentration = useMemo(
+    () => raterConcentration((work?.rows ?? []).filter((c) => c.bucket === "verified").map((c) => c.row.funder)),
+    [work],
+  );
+
+  // Tell the assistant what this page shows (read-only facts). Internal test agents are never described to it.
+  const aevumData = aevum.data;
+  const profileData = profile.data;
+  useEffect(() => {
+    if (!chain || !data || !work || testAgent) { setViewContext(null); return; }
+    const endpoint = profileData && profileData.status === "ok" ? pickHealthEndpoint(profileData.data.endpoints) : null;
+    let host: string | null = null;
+    try { host = endpoint ? new URL(endpoint.url).host : null; } catch { host = null; }
+    setViewContext(buildPassportContext({
+      chain: { chainId: chain.chainId, name: chain.name, isTestnet: chain.isTestnet }, agentId, name: agentName(data.snapshot.name),
+      owner: data.snapshot.owner, payout: data.snapshot.payout, active: data.snapshot.active, registeredAt: Number(data.snapshot.registeredAt),
+      score: describeScore(data.snapshot), work, concentration, aevum: aevumData,
+      payoutMatchesOwner: sameWallet(data.snapshot.owner, data.snapshot.payout), endpointHost: host, blockNumber: data.blockNumber,
+    }));
+    return () => setViewContext(null);
+  }, [chain, data, work, concentration, aevumData, profileData, agentId, testAgent]);
 
   if (!chain) {
     const pending = PASSPORT_PENDING_CHAINS.find((c) => c.chainId === chainId);
@@ -73,6 +104,10 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   }
   if (!data || !work) return <Shell><Notice title="Nothing to show" body="No data was returned." /></Shell>;
 
+  if (testAgent) {
+    return <Shell><Notice title="Test agent" body="This is an internal test agent. It is not shown in public views." /></Shell>;
+  }
+
   const url = passportUrl(chain.chainId, agentId);
   return (
     <Shell>
@@ -83,9 +118,12 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
         <p className="mt-2 text-center text-[11px]" style={{ color: T.subtle }}>Scan to open this live passport. The code holds only the link.</p>
       </div>
       <VerifiedWorkCard chain={chain} data={data} work={work} />
+      <ConcentrationCard c={concentration} />
       <ExcludedCard work={work} />
       <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data)} readAtBlock={data.blockNumber} />
       <RegistryCard chain={chain} snapshot={data.snapshot} query={registry} />
+      <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} />
+      <AevumCard wallet={data.snapshot.owner} />
       <SharePanel chain={chain} data={data} rows={work.rows} />
       <PreRegCard loading={hist.isLoading} history={hist.data} />
       <VerifyCard chain={chain} data={data} />

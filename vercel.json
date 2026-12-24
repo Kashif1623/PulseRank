@@ -8,5 +8,10 @@
       "source": "/agent/:chainId/:agentId",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/chat.ts": {
+      "maxDuration": 20
+    }
+  }
 }

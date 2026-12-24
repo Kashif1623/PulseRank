@@ -74,3 +74,19 @@ The script is testnet and local only. It refuses mainnets and refuses a V3 core 
 - **Badge:** an HTML and a Markdown link to the live passport. It carries no numbers, so it cannot go stale.
 - **Agents list:** where agents declared categories, the V3 list offers a category filter and a "website vouches only"
   toggle. Categories there are self-declared and are not verified work.
+
+## Aevum, concentration and the health check
+- **Aevum track record** (`src/passport/aevum.ts`). Read-only `GET https://app.aevumprotocol.io/api/record?address=<owner>`, 5 second timeout,
+  cached 5 minutes per wallet (a failed request is retried after a minute). Only the `score` field is read: right, wrong and abandoned counts,
+  and "too few calls to judge" when Aevum's status or its minimum says so. `scoreV2Beta` and every other field are ignored. A wallet with no
+  graded calls shows "No Aevum record found"; a failure hides the block. It never touches the PulseRank score.
+- **Client concentration** (`src/passport/concentration.ts`). Unique clients out of counted streams and the top client's share. 3 or more streams
+  with a top client at 60 percent or more is "High concentration"; fewer than 3 is "Too few streams"; otherwise "Diverse clients".
+  Informational only. PulseRank has no ratings or feedback list, so the people measured are the funders of counted streams; the same helper
+  produces "Diverse raters" / "Too few ratings" if a ratings list is ever added.
+- **Health check** (`src/passport/health.ts`). Compares the payout wallet with the registered owner. If the agent's profile declares a public
+  https endpoint (never http, localhost, private addresses, credentials or ports), a **Run live check** button sends one GET with a 5 second
+  limit and reports "Reachable (N ms)" or "Unreachable / CORS blocked — verify directly". It never runs by itself. The request uses
+  `no-cors`, so "reachable" only means the server answered; the browser hides its status code.
+- **Test agents.** Names like `smoke123456` and profile links starting `ipfs://smoke` are internal test agents. They are left out of lists, filters
+  and the assistant's context, and their passport page says it is not shown publicly.
