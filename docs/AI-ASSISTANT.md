@@ -15,8 +15,9 @@ the function and is not in the browser bundle):
 
 | Variable | Meaning |
 |---|---|
-| `OPENAI_API_KEY` | Uses `https://api.openai.com/v1/chat/completions` (model `gpt-4o-mini` unless `OPENAI_MODEL` is set). Preferred when both are set. |
+| `OPENAI_API_KEY` | Uses `https://api.openai.com/v1/chat/completions` (model `gpt-4o-mini` unless `OPENAI_MODEL` is set). Used first when more than one key is set (order: OpenAI, then Groq, then Gemini). |
 | `GROQ_API_KEY` | Uses `https://api.groq.com/openai/v1/chat/completions` (model `llama-3.3-70b-versatile` unless `GROQ_MODEL` is set; the larger model understands Roman Urdu, Urdu and follow-up questions far better than the small one). |
+| `GEMINI_API_KEY` | Uses Google's OpenAI-compatible endpoint `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` (model `gemini-2.5-flash` unless `GEMINI_MODEL` is set). For Gemini 2.5 Flash the request switches hidden "thinking" off (`reasoning_effort: "none"`) so answers are fast and are not cut short by thinking tokens, and every Gemini request allows 1,024 output tokens (the other providers 500); the answer shown is still cut to 2,000 characters. |
 
 ## What the function accepts and returns
 `POST` with `content-type: application/json` and `{ "question": string (1 to 1000 chars), "context"?: object, "lang"?: "en" | "roman" | "ur", "history"?: [{ "role": "user" | "assistant", "content": string }] }`.

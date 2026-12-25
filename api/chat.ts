@@ -15,15 +15,30 @@ export const MAX_ANSWER = 2_000;
 export const UPSTREAM_TIMEOUT_MS = 12_000;
 export const RATE_LIMIT_PER_MINUTE = 12;
 
-export interface ChatEnv { OPENAI_API_KEY?: string; GROQ_API_KEY?: string; OPENAI_MODEL?: string; GROQ_MODEL?: string }
-export interface Provider { name: "openai" | "groq"; url: string; key: string; model: string }
+export interface ChatEnv { OPENAI_API_KEY?: string; GROQ_API_KEY?: string; GEMINI_API_KEY?: string; OPENAI_MODEL?: string; GROQ_MODEL?: string; GEMINI_MODEL?: string }
+export interface Provider { name: "openai" | "groq" | "gemini"; url: string; key: string; model: string }
+
+/** Google's OpenAI-compatible chat endpoint: same request and response shape as the other two, so no extra code or package is needed. */
+export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
 export function pickProvider(env: ChatEnv): Provider | null {
   const openai = env.OPENAI_API_KEY?.trim();
   if (openai) return { name: "openai", url: "https://api.openai.com/v1/chat/completions", key: openai, model: env.OPENAI_MODEL?.trim() || "gpt-4o-mini" };
   const groq = env.GROQ_API_KEY?.trim();
   if (groq) return { name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: groq, model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile" };
+  const gemini = env.GEMINI_API_KEY?.trim();
+  if (gemini) return { name: "gemini", url: GEMINI_URL, key: gemini, model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash" };
   return null;
+}
+
+/**
+ * Length and "thinking" settings for one request. Gemini 2.5 models "think" before they answer, and those hidden thinking tokens
+ * count against max_tokens: with a small limit the visible answer is cut off or empty. So for Gemini 2.5 Flash thinking is switched
+ * off (fast answers), and every Gemini request gets a larger limit as well. The answer shown is still cut to MAX_ANSWER characters.
+ */
+export function requestLimits(provider: Provider): Record<string, unknown> {
+  if (provider.name !== "gemini") return { max_tokens: 500 };
+  return /^gemini-2\.5-flash/i.test(provider.model) ? { max_tokens: 1024, reasoning_effort: "none" } : { max_tokens: 1024 };
 }
 
 // eslint-disable-next-line no-control-regex
@@ -156,7 +171,7 @@ export async function handleChat(req: Request, env: ChatEnv, deps: ChatDeps = {}
     const res = await (deps.fetchImpl ?? fetch)(provider.url, {
       method: "POST", signal: ctl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
-      body: JSON.stringify({ model: provider.model, messages: buildMessages(question, context, lang, history), temperature: 0.2, max_tokens: 500 }),
+      body: JSON.stringify({ model: provider.model, messages: buildMessages(question, context, lang, history), temperature: 0.2, ...requestLimits(provider) }),
     });
     if (!res.ok) return json(502, { ok: false, error: "upstream_failed" });
     const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };

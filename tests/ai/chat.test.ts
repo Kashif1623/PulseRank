@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  MAX_BODY_BYTES, MAX_CONTEXT_BYTES, MAX_QUESTION, RATE_LIMIT_PER_MINUTE, SYSTEM_PROMPT, buildMessages, handleChat, pickProvider, resetChatRateLimit, sanitizeContext, sanitizeText,
+  MAX_ANSWER, MAX_BODY_BYTES, MAX_CONTEXT_BYTES, MAX_QUESTION, RATE_LIMIT_PER_MINUTE, SYSTEM_PROMPT, buildMessages, handleChat, pickProvider, resetChatRateLimit, sanitizeContext, sanitizeText,
   readNodeBody, default as nodeHandler,
 } from "../../api/chat";
 import { askRemote, NOT_AVAILABLE_FOR_MS, FAILED_FOR_MS, resetRemoteState } from "../../src/ai/remote";
@@ -533,5 +533,118 @@ describe("example and explanation questions are explained, not turned into a wal
     expect(r.text).toContain("wallet");
     expect(r.steps.some((s) => s.detail === "live diagnosis")).toBe(true);
     expect(r.usedChain).toBe(false);
+  });
+});
+
+// ── Google Gemini (OpenAI-compatible endpoint) ───────────────────────────────────────────────────────────────────
+import { GEMINI_URL, requestLimits } from "../../api/chat";
+
+describe("Gemini as a server-side model", () => {
+  const GKEY = "AIzaSy-NOT-A-REAL-KEY-0123456789abcdef";
+
+  test("GEMINI_API_KEY selects Gemini with the Google endpoint and the default model", () => {
+    expect(GEMINI_URL).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(pickProvider({ GEMINI_API_KEY: GKEY })).toEqual({ name: "gemini", url: GEMINI_URL, key: GKEY, model: "gemini-2.5-flash" });
+  });
+  test("GEMINI_MODEL overrides the model, and blank values fall back to the default", () => {
+    expect(pickProvider({ GEMINI_API_KEY: GKEY, GEMINI_MODEL: " gemini-2.5-pro " })?.model).toBe("gemini-2.5-pro");
+    expect(pickProvider({ GEMINI_API_KEY: GKEY, GEMINI_MODEL: "   " })?.model).toBe("gemini-2.5-flash");
+  });
+  test("a blank key is no key", () => {
+    expect(pickProvider({ GEMINI_API_KEY: "   " })).toBeNull();
+    expect(pickProvider({ GEMINI_API_KEY: "", GROQ_API_KEY: "g" })?.name).toBe("groq");
+  });
+  test("when several keys are set the order is OpenAI, then Groq, then Gemini", () => {
+    expect(pickProvider({ OPENAI_API_KEY: "o", GROQ_API_KEY: "g", GEMINI_API_KEY: GKEY })?.name).toBe("openai");
+    expect(pickProvider({ GROQ_API_KEY: "g", GEMINI_API_KEY: GKEY })?.name).toBe("groq");
+    expect(pickProvider({ GEMINI_API_KEY: GKEY })?.name).toBe("gemini");
+    expect(pickProvider({ OPENAI_MODEL: "x", GROQ_MODEL: "y", GEMINI_MODEL: "z" })).toBeNull();           // models alone are not a key
+  });
+  test("the other two providers are unchanged", () => {
+    expect(pickProvider({ OPENAI_API_KEY: "o" })).toMatchObject({ name: "openai", model: "gpt-4o-mini" });
+    expect(pickProvider({ GROQ_API_KEY: "g" })).toMatchObject({ name: "groq", model: "llama-3.3-70b-versatile" });
+    expect(requestLimits({ name: "openai", url: "", key: "", model: "gpt-4o-mini" })).toEqual({ max_tokens: 500 });
+    expect(requestLimits({ name: "groq", url: "", key: "", model: "llama-3.3-70b-versatile" })).toEqual({ max_tokens: 500 });
+  });
+  test("Gemini 2.5 Flash gets thinking switched off and room for the answer; other Gemini models get room only", () => {
+    const g = (model: string) => requestLimits({ name: "gemini", url: GEMINI_URL, key: "k", model });
+    expect(g("gemini-2.5-flash")).toEqual({ max_tokens: 1024, reasoning_effort: "none" });
+    expect(g("gemini-2.5-flash-lite")).toEqual({ max_tokens: 1024, reasoning_effort: "none" });
+    expect(g("gemini-2.5-pro")).toEqual({ max_tokens: 1024 });                       // Pro cannot run without thinking, so no switch is sent
+    expect(g("gemini-2.0-flash")).toEqual({ max_tokens: 1024 });
+  });
+
+  test("handleChat end to end with a mocked Gemini reply", async () => {
+    resetChatRateLimit();
+    const calls: { url: string; init: RequestInit }[] = [];
+    const f = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Heartbeats prove the agent is alive." } }], usage: { total_tokens: 55 } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await handleChat(post({ question: "What is a heartbeat?", lang: "en", context: { view: "x" }, history: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }] }), { GEMINI_API_KEY: GKEY }, { fetchImpl: f });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, answer: "Heartbeats prove the agent is alive.", provider: "gemini" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(GEMINI_URL);
+    expect((calls[0].init.headers as Record<string, string>)["authorization"]).toBe(`Bearer ${GKEY}`);
+    const body = JSON.parse(calls[0].init.body as string);
+    expect(body.model).toBe("gemini-2.5-flash");
+    expect(body.reasoning_effort).toBe("none");
+    expect(body.max_tokens).toBe(1024);
+    expect(body.temperature).toBe(0.2);
+    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(JSON.stringify(body)).not.toContain(GKEY);                                // the key is only in the header, never in the text sent
+  });
+  test("an overlong Gemini answer is cut to the answer limit, and the key never comes back", async () => {
+    resetChatRateLimit();
+    const f = (async () => new Response(JSON.stringify({ choices: [{ message: { content: "a".repeat(9_000) } }] }), { status: 200 })) as unknown as typeof fetch;
+    const r = await handleChat(post({ question: "long please" }), { GEMINI_API_KEY: GKEY, GEMINI_MODEL: "gemini-2.5-pro" }, { fetchImpl: f });
+    const j = (await r.json()) as { answer: string; provider: string };
+    expect(j.answer).toHaveLength(MAX_ANSWER);
+    expect(j.provider).toBe("gemini");
+    expect(JSON.stringify(j)).not.toContain(GKEY);
+  });
+  test("a custom model is sent as given, without the thinking switch when it is not Flash", async () => {
+    resetChatRateLimit();
+    let sent: Record<string, unknown> = {};
+    const f = (async (_u: string, init: RequestInit) => { sent = JSON.parse(init.body as string); return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] })); }) as unknown as typeof fetch;
+    await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY, GEMINI_MODEL: "gemini-2.5-pro" }, { fetchImpl: f });
+    expect(sent["model"]).toBe("gemini-2.5-pro");
+    expect(sent).not.toHaveProperty("reasoning_effort");
+    expect(sent["max_tokens"]).toBe(1024);
+  });
+  test("Gemini failures are a quiet 502 (the app then uses the built-in assistant), with no key or detail leaked", async () => {
+    for (const make of [
+      () => new Response("quota exceeded: " + GKEY, { status: 429 }),
+      () => new Response(JSON.stringify({ choices: [] }), { status: 200 }),
+      () => new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),     // thinking used the whole budget: nothing visible
+      () => new Response("not json", { status: 200 }),
+    ]) {
+      resetChatRateLimit();
+      const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => make()) as unknown as typeof fetch });
+      expect(r.status).toBe(502);
+      const t = await r.text();
+      expect(JSON.parse(t)).toEqual({ ok: false, error: "upstream_failed" });
+      expect(t).not.toContain(GKEY);
+    }
+    resetChatRateLimit();
+    const down = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => { throw new Error("network " + GKEY); }) as unknown as typeof fetch });
+    expect(down.status).toBe(502);
+    expect(await down.text()).not.toContain(GKEY);
+  });
+  test("with no key at all the answer is still the quiet 503 and nothing is called", async () => {
+    resetChatRateLimit();
+    let called = 0;
+    const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: "  ", GEMINI_MODEL: "gemini-2.5-flash" }, { fetchImpl: (async () => { called++; return new Response("{}"); }) as unknown as typeof fetch });
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ ok: false, error: "not_configured" });
+    expect(called).toBe(0);
+  });
+  test("the real Node ES-module load still works and the file stays dependency-free", () => {
+    const src = readFileSync("api/chat.ts", "utf8");
+    expect(src).not.toMatch(/from\s+["'][^"']+["']/);                                // no imports at all
+    expect(src).not.toMatch(/\bimport\s*\(/);
+    expect(src).toContain("GEMINI_API_KEY");
+    expect(src).toContain("export default async function handler");                  // the same classic (req, res) entry point
   });
 });

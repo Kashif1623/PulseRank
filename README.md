@@ -99,7 +99,7 @@ Each settled stream has a one-page receipt in a full-screen window: **Save PNG**
 - Internal test agents are never listed or described anywhere public.
 
 ### PulseRank AI assistant
-The chat answers from the built-in knowledge and live wallet scans. If you add a server-side key (`OPENAI_API_KEY` or `GROQ_API_KEY`), questions are also answered by a model that is told the current page's facts. Without a key, or if it is slow or down, the built-in assistant answers by itself with no error shown. See `docs/AI-ASSISTANT.md`.
+The chat answers from the built-in knowledge and live wallet scans. If you add a server-side key (`OPENAI_API_KEY`, `GROQ_API_KEY` or `GEMINI_API_KEY`), questions are also answered by a model that is told the current page's facts. Without a key, or if it is slow or down, the built-in assistant answers by itself with no error shown. See `docs/AI-ASSISTANT.md`.
 
 ## Upgrading the stream contract
 
@@ -149,7 +149,8 @@ Optional variables (all public except where noted):
 | `VITE_PEACH_SWAP` | Optional kill switch. Set to `off` to hide the EURC and USDC swap panel. Unset means the panel is available on Arc Mainnet. |
 | `OPENAI_API_KEY` | Optional, **server side only** (Vercel project settings, never a `VITE_` variable). Lets `/api/chat` answer with a model. Unset means the built-in assistant answers. |
 | `GROQ_API_KEY` | Optional alternative to `OPENAI_API_KEY`, server side only. |
-| `OPENAI_MODEL`, `GROQ_MODEL` | Optional model names for the two providers above. |
+| `GEMINI_API_KEY` | Optional alternative (Google Gemini, through its OpenAI-compatible endpoint), server side only. If several keys are set, OpenAI is used first, then Groq, then Gemini. |
+| `OPENAI_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL` | Optional model names for the providers above (defaults: `gpt-4o-mini`, `llama-3.3-70b-versatile`, `gemini-2.5-flash`). |
 | `VITE_WALLETCONNECT_PROJECT_ID` | Free project ID from https://cloud.reown.com. Turns on mobile wallets (WalletConnect, QR code). Add your site's domain to that project's allowlist. Without it only browser-extension wallets are offered. |
 | `AGENT_PRIVATE_KEY` | Used only by the heartbeat runner script. Never `VITE_`-prefixed, never committed. Use a dedicated agent wallet holding a small amount of USDC for gas. |
 | `OWNER_PRIVATE_KEY` | Used only by `owner-ops` for treasury and ownership changes. Never `VITE_`-prefixed, never committed. |
