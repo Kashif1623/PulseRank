@@ -536,115 +536,195 @@ describe("example and explanation questions are explained, not turned into a wal
   });
 });
 
-// ── Google Gemini (OpenAI-compatible endpoint) ───────────────────────────────────────────────────────────────────
-import { GEMINI_URL, requestLimits } from "../../api/chat";
+// ── Google Gemini (native generateContent API) ─────────────────────────────────────────────────────────────────
+import { GEMINI_BASE, buildGeminiContents, buildUpstream, extractAnswer, finalUserText, geminiEndpoint, geminiGenerationConfig, requestLimits } from "../../api/chat";
 
-describe("Gemini as a server-side model", () => {
+describe("Gemini as a server-side model (native API)", () => {
   const GKEY = "AIzaSy-NOT-A-REAL-KEY-0123456789abcdef";
+  const gem = (model = "gemini-2.5-flash") => ({ name: "gemini" as const, url: geminiEndpoint(model), key: GKEY, model });
 
-  test("GEMINI_API_KEY selects Gemini with the Google endpoint and the default model", () => {
-    expect(GEMINI_URL).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
-    expect(pickProvider({ GEMINI_API_KEY: GKEY })).toEqual({ name: "gemini", url: GEMINI_URL, key: GKEY, model: "gemini-2.5-flash" });
+  test("GEMINI_API_KEY selects Gemini; the model is in the URL path and the key is not in the URL at all", () => {
+    expect(GEMINI_BASE).toBe("https://generativelanguage.googleapis.com/v1beta/models");
+    const p = pickProvider({ GEMINI_API_KEY: GKEY })!;
+    expect(p).toEqual({ name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", key: GKEY, model: "gemini-2.5-flash" });
+    expect(p.url).not.toContain(GKEY);
+    expect(p.url).not.toMatch(/[?&]key=/);
   });
-  test("GEMINI_MODEL overrides the model, and blank values fall back to the default", () => {
-    expect(pickProvider({ GEMINI_API_KEY: GKEY, GEMINI_MODEL: " gemini-2.5-pro " })?.model).toBe("gemini-2.5-pro");
+  test("GEMINI_MODEL overrides the model (URL-encoded in the path); blank values fall back to the default", () => {
+    expect(pickProvider({ GEMINI_API_KEY: GKEY, GEMINI_MODEL: " gemini-2.5-pro " })).toMatchObject({ model: "gemini-2.5-pro", url: `${GEMINI_BASE}/gemini-2.5-pro:generateContent` });
+    expect(pickProvider({ GEMINI_API_KEY: GKEY, GEMINI_MODEL: "tuned/my model" })?.url).toBe(`${GEMINI_BASE}/tuned%2Fmy%20model:generateContent`);
     expect(pickProvider({ GEMINI_API_KEY: GKEY, GEMINI_MODEL: "   " })?.model).toBe("gemini-2.5-flash");
   });
-  test("a blank key is no key", () => {
+  test("a blank key is no key, and the order is OpenAI, Groq, then Gemini", () => {
     expect(pickProvider({ GEMINI_API_KEY: "   " })).toBeNull();
-    expect(pickProvider({ GEMINI_API_KEY: "", GROQ_API_KEY: "g" })?.name).toBe("groq");
-  });
-  test("when several keys are set the order is OpenAI, then Groq, then Gemini", () => {
+    expect(pickProvider({ GEMINI_MODEL: "gemini-2.5-pro" })).toBeNull();
     expect(pickProvider({ OPENAI_API_KEY: "o", GROQ_API_KEY: "g", GEMINI_API_KEY: GKEY })?.name).toBe("openai");
     expect(pickProvider({ GROQ_API_KEY: "g", GEMINI_API_KEY: GKEY })?.name).toBe("groq");
     expect(pickProvider({ GEMINI_API_KEY: GKEY })?.name).toBe("gemini");
-    expect(pickProvider({ OPENAI_MODEL: "x", GROQ_MODEL: "y", GEMINI_MODEL: "z" })).toBeNull();           // models alone are not a key
   });
-  test("the other two providers are unchanged", () => {
-    expect(pickProvider({ OPENAI_API_KEY: "o" })).toMatchObject({ name: "openai", model: "gpt-4o-mini" });
-    expect(pickProvider({ GROQ_API_KEY: "g" })).toMatchObject({ name: "groq", model: "llama-3.3-70b-versatile" });
-    expect(requestLimits({ name: "openai", url: "", key: "", model: "gpt-4o-mini" })).toEqual({ max_tokens: 500 });
-    expect(requestLimits({ name: "groq", url: "", key: "", model: "llama-3.3-70b-versatile" })).toEqual({ max_tokens: 500 });
-  });
-  test("Gemini 2.5 Flash gets thinking switched off and room for the answer; other Gemini models get room only", () => {
-    const g = (model: string) => requestLimits({ name: "gemini", url: GEMINI_URL, key: "k", model });
-    expect(g("gemini-2.5-flash")).toEqual({ max_tokens: 1024, reasoning_effort: "none" });
-    expect(g("gemini-2.5-flash-lite")).toEqual({ max_tokens: 1024, reasoning_effort: "none" });
-    expect(g("gemini-2.5-pro")).toEqual({ max_tokens: 1024 });                       // Pro cannot run without thinking, so no switch is sent
-    expect(g("gemini-2.0-flash")).toEqual({ max_tokens: 1024 });
+  test("OpenAI and Groq are unchanged", () => {
+    expect(pickProvider({ OPENAI_API_KEY: "o" })).toMatchObject({ name: "openai", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" });
+    expect(pickProvider({ GROQ_API_KEY: "g" })).toMatchObject({ name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" });
+    expect(requestLimits()).toEqual({ max_tokens: 500 });
   });
 
-  test("handleChat end to end with a mocked Gemini reply", async () => {
+  test("generationConfig: 1024 output tokens always; thinking off (budget 0) for 2.5 Flash and Flash-Lite only", () => {
+    expect(geminiGenerationConfig("gemini-2.5-flash")).toEqual({ temperature: 0.2, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } });
+    expect(geminiGenerationConfig("gemini-2.5-flash-lite")).toEqual({ temperature: 0.2, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } });
+    expect(geminiGenerationConfig("gemini-2.5-pro")).toEqual({ temperature: 0.2, maxOutputTokens: 1024 });           // Pro cannot run without thinking
+    expect(geminiGenerationConfig("gemini-2.0-flash")).toEqual({ temperature: 0.2, maxOutputTokens: 1024 });
+  });
+
+  test("the native payload: systemInstruction, contents with user/model roles, and the same final message as the other providers", () => {
+    const history = [{ role: "user" as const, content: "what is a stream" }, { role: "assistant" as const, content: "A stream pays per second." }];
+    const up = buildUpstream(gem(), "and then?", { view: "x" }, "roman", history);
+    expect(up.url).toBe(`${GEMINI_BASE}/gemini-2.5-flash:generateContent`);
+    expect(up.headers).toEqual({ "content-type": "application/json", "x-goog-api-key": GKEY });
+    expect(up.url + up.body).not.toContain(GKEY);                                     // the key is only in the header
+    const body = JSON.parse(up.body);
+    expect(Object.keys(body).sort()).toEqual(["contents", "generationConfig", "systemInstruction"]);
+    expect(body.systemInstruction).toEqual({ parts: [{ text: SYSTEM_PROMPT }] });
+    expect(body.contents).toEqual([
+      { role: "user", parts: [{ text: "what is a stream" }] },
+      { role: "model", parts: [{ text: "A stream pays per second." }] },
+      { role: "user", parts: [{ text: finalUserText("and then?", { view: "x" }, "roman") }] },
+    ]);
+    expect(body.contents[2].parts[0].text).toContain("READ-ONLY DATA");
+    expect(body.contents[2].parts[0].text).toContain("Language hint from the app");
+    expect(body.contents[2].parts[0].text).toContain("Question:\nand then?");
+    expect(body.generationConfig).toEqual({ temperature: 0.2, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } });
+    expect(body).not.toHaveProperty("messages");
+    expect(body).not.toHaveProperty("reasoning_effort");
+  });
+  test("the final message is word for word the one the other providers get", () => {
+    const m = buildMessages("q", { a: 1 }, "en", []);
+    expect(m[m.length - 1].content).toBe(finalUserText("q", { a: 1 }, "en"));
+  });
+  test("Gemini wants a conversation that starts with the user and alternates: leading model turns are dropped, neighbours joined", () => {
+    const c = buildGeminiContents("now?", null, "en", [
+      { role: "assistant", content: "stray answer from an earlier window" }, { role: "user", content: "first" }, { role: "user", content: "second" }, { role: "assistant", content: "reply" },
+    ]);
+    expect(c.map((x) => x.role)).toEqual(["user", "model", "user"]);
+    expect(c[0].parts).toHaveLength(1);
+    expect(c[0].parts[0].text).toBe("first\n\nsecond");
+    expect(c[1].parts[0].text).toBe("reply");
+    expect(c[2].parts[0].text).toContain("now?");
+    expect(buildGeminiContents("hi", null, "en").map((x) => x.role)).toEqual(["user"]);
+  });
+
+  test("extractAnswer joins the text parts and ignores everything else", () => {
+    const g = gem();
+    expect(extractAnswer(g, { candidates: [{ content: { parts: [{ text: "Hello " }, { text: "world." }] } }] })).toBe("Hello world.");
+    expect(extractAnswer(g, { candidates: [{ content: { parts: [{ text: "ok" }, { inlineData: {} }, null, 5, { text: 7 }] } }] })).toBe("ok");
+    for (const bad of [null, "x", 5, {}, { candidates: [] }, { candidates: [{}] }, { candidates: [{ content: {} }] }, { candidates: [{ content: { parts: "no" } }] }, { promptFeedback: { blockReason: "SAFETY" } }]) {
+      const out = extractAnswer(g, bad);
+      expect(out === undefined || out === "").toBe(true);
+    }
+    expect(extractAnswer({ name: "openai", url: "", key: "", model: "m" }, { choices: [{ message: { content: "from openai" } }] })).toBe("from openai");
+  });
+
+  test("handleChat end to end with a mocked native Gemini reply", async () => {
     resetChatRateLimit();
     const calls: { url: string; init: RequestInit }[] = [];
     const f = (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
-      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Heartbeats prove the agent is alive." } }], usage: { total_tokens: 55 } }), { status: 200 });
+      return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "Heartbeats prove " }, { text: "the agent is alive." }] }, finishReason: "STOP" }], usageMetadata: { totalTokenCount: 55 } }), { status: 200 });
     }) as unknown as typeof fetch;
     const r = await handleChat(post({ question: "What is a heartbeat?", lang: "en", context: { view: "x" }, history: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }] }), { GEMINI_API_KEY: GKEY }, { fetchImpl: f });
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, answer: "Heartbeats prove the agent is alive.", provider: "gemini" });
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(GEMINI_URL);
-    expect((calls[0].init.headers as Record<string, string>)["authorization"]).toBe(`Bearer ${GKEY}`);
+    expect(calls[0].url).toBe(`${GEMINI_BASE}/gemini-2.5-flash:generateContent`);
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.headers).toEqual({ "content-type": "application/json", "x-goog-api-key": GKEY });
     const body = JSON.parse(calls[0].init.body as string);
-    expect(body.model).toBe("gemini-2.5-flash");
-    expect(body.reasoning_effort).toBe("none");
-    expect(body.max_tokens).toBe(1024);
-    expect(body.temperature).toBe(0.2);
-    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user", "assistant", "user"]);
-    expect(JSON.stringify(body)).not.toContain(GKEY);                                // the key is only in the header, never in the text sent
+    expect(body.contents.map((c: { role: string }) => c.role)).toEqual(["user", "model", "user"]);
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    expect(calls[0].url).not.toContain(GKEY);
+    expect(calls[0].init.body as string).not.toContain(GKEY);
   });
-  test("an overlong Gemini answer is cut to the answer limit, and the key never comes back", async () => {
+  test("an overlong Gemini answer is cut to the answer limit and the key never comes back", async () => {
     resetChatRateLimit();
-    const f = (async () => new Response(JSON.stringify({ choices: [{ message: { content: "a".repeat(9_000) } }] }), { status: 200 })) as unknown as typeof fetch;
+    const f = (async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "a".repeat(9_000) }] } }] }), { status: 200 })) as unknown as typeof fetch;
     const r = await handleChat(post({ question: "long please" }), { GEMINI_API_KEY: GKEY, GEMINI_MODEL: "gemini-2.5-pro" }, { fetchImpl: f });
     const j = (await r.json()) as { answer: string; provider: string };
     expect(j.answer).toHaveLength(MAX_ANSWER);
     expect(j.provider).toBe("gemini");
     expect(JSON.stringify(j)).not.toContain(GKEY);
   });
-  test("a custom model is sent as given, without the thinking switch when it is not Flash", async () => {
-    resetChatRateLimit();
-    let sent: Record<string, unknown> = {};
-    const f = (async (_u: string, init: RequestInit) => { sent = JSON.parse(init.body as string); return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] })); }) as unknown as typeof fetch;
-    await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY, GEMINI_MODEL: "gemini-2.5-pro" }, { fetchImpl: f });
-    expect(sent["model"]).toBe("gemini-2.5-pro");
-    expect(sent).not.toHaveProperty("reasoning_effort");
-    expect(sent["max_tokens"]).toBe(1024);
-  });
-  test("Gemini failures are a quiet 502 (the app then uses the built-in assistant), with no key or detail leaked", async () => {
-    for (const make of [
-      () => new Response("quota exceeded: " + GKEY, { status: 429 }),
-      () => new Response(JSON.stringify({ choices: [] }), { status: 200 }),
-      () => new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),     // thinking used the whole budget: nothing visible
-      () => new Response("not json", { status: 200 }),
-    ]) {
+  test("a non-OK reply logs only the provider and the status, and still gives the quiet 502", async () => {
+    const logged: unknown[][] = [];
+    const orig = console.error; console.error = (...a: unknown[]) => { logged.push(a); };
+    try {
       resetChatRateLimit();
-      const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => make()) as unknown as typeof fetch });
+      const f = (async () => new Response(`{"error":{"message":"API key ${GKEY} is invalid for: my secret question"}}`, { status: 400 })) as unknown as typeof fetch;
+      const r = await handleChat(post({ question: "my secret question about wallets" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: f });
       expect(r.status).toBe(502);
-      const t = await r.text();
-      expect(JSON.parse(t)).toEqual({ ok: false, error: "upstream_failed" });
-      expect(t).not.toContain(GKEY);
-    }
-    resetChatRateLimit();
-    const down = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => { throw new Error("network " + GKEY); }) as unknown as typeof fetch });
-    expect(down.status).toBe(502);
-    expect(await down.text()).not.toContain(GKEY);
+      const text = await r.text();
+      expect(JSON.parse(text)).toEqual({ ok: false, error: "upstream_failed" });
+      expect(text).not.toContain(GKEY);
+      expect(logged).toEqual([["pulserank chat upstream", "gemini", 400]]);
+      expect(JSON.stringify(logged)).not.toContain(GKEY);
+      expect(JSON.stringify(logged)).not.toContain("secret question");
+    } finally { console.error = orig; }
   });
-  test("with no key at all the answer is still the quiet 503 and nothing is called", async () => {
-    resetChatRateLimit();
-    let called = 0;
-    const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: "  ", GEMINI_MODEL: "gemini-2.5-flash" }, { fetchImpl: (async () => { called++; return new Response("{}"); }) as unknown as typeof fetch });
-    expect(r.status).toBe(503);
-    expect(await r.json()).toEqual({ ok: false, error: "not_configured" });
-    expect(called).toBe(0);
+  test("other failures (blocked, empty, not JSON, network) are a quiet 502 with nothing leaked", async () => {
+    const orig = console.error; console.error = () => undefined;
+    try {
+      for (const make of [
+        () => new Response(JSON.stringify({ promptFeedback: { blockReason: "SAFETY" } }), { status: 200 }),
+        () => new Response(JSON.stringify({ candidates: [] }), { status: 200 }),
+        () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "" }] } }] }), { status: 200 }),
+        () => new Response("not json", { status: 200 }),
+        () => new Response("quota " + GKEY, { status: 429 }),
+      ]) {
+        resetChatRateLimit();
+        const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => make()) as unknown as typeof fetch });
+        expect(r.status).toBe(502);
+        const t = await r.text();
+        expect(JSON.parse(t)).toEqual({ ok: false, error: "upstream_failed" });
+        expect(t).not.toContain(GKEY);
+      }
+      resetChatRateLimit();
+      const down = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => { throw new Error("network " + GKEY); }) as unknown as typeof fetch });
+      expect(down.status).toBe(502);
+      expect(await down.text()).not.toContain(GKEY);
+    } finally { console.error = orig; }
   });
-  test("the real Node ES-module load still works and the file stays dependency-free", () => {
+  test("OpenAI-style providers still use the Bearer header and the messages format, and log the same way", async () => {
+    const logged: unknown[][] = [];
+    const orig = console.error; console.error = (...a: unknown[]) => { logged.push(a); };
+    try {
+      resetChatRateLimit();
+      let sent: { url: string; init: RequestInit } | null = null;
+      const ok = (async (url: string, init: RequestInit) => { sent = { url, init }; return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] })); }) as unknown as typeof fetch;
+      expect((await handleChat(post({ question: "q" }), { GROQ_API_KEY: KEY }, { fetchImpl: ok })).status).toBe(200);
+      expect((sent!.init.headers as Record<string, string>)["authorization"]).toBe(`Bearer ${KEY}`);
+      expect(JSON.parse(sent!.init.body as string).messages[0].role).toBe("system");
+      resetChatRateLimit();
+      const bad = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
+      expect((await handleChat(post({ question: "q" }), { OPENAI_API_KEY: KEY }, { fetchImpl: bad })).status).toBe(502);
+      expect(logged).toEqual([["pulserank chat upstream", "openai", 401]]);
+    } finally { console.error = orig; }
+  });
+  test("with no key the answer is still the quiet 503 and nothing is called or logged", async () => {
+    resetChatRateLimit();
+    let called = 0; const logged: unknown[][] = [];
+    const orig = console.error; console.error = (...a: unknown[]) => { logged.push(a); };
+    try {
+      const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: "  ", GEMINI_MODEL: "gemini-2.5-flash" }, { fetchImpl: (async () => { called++; return new Response("{}"); }) as unknown as typeof fetch });
+      expect(r.status).toBe(503);
+      expect(await r.json()).toEqual({ ok: false, error: "not_configured" });
+      expect(called).toBe(0);
+      expect(logged).toEqual([]);
+    } finally { console.error = orig; }
+  });
+  test("api/chat.ts stays one dependency-free file with the same (req, res) entry point", () => {
     const src = readFileSync("api/chat.ts", "utf8");
-    expect(src).not.toMatch(/from\s+["'][^"']+["']/);                                // no imports at all
+    expect(src).not.toMatch(/from\s+["'][^"']+["']/);
     expect(src).not.toMatch(/\bimport\s*\(/);
-    expect(src).toContain("GEMINI_API_KEY");
-    expect(src).toContain("export default async function handler");                  // the same classic (req, res) entry point
+    expect(src).toContain("export default async function handler");
+    expect(src).not.toContain("v1beta/openai");
+    expect(src).not.toContain("reasoning_effort");
   });
 });

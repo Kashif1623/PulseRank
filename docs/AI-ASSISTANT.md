@@ -17,7 +17,7 @@ the function and is not in the browser bundle):
 |---|---|
 | `OPENAI_API_KEY` | Uses `https://api.openai.com/v1/chat/completions` (model `gpt-4o-mini` unless `OPENAI_MODEL` is set). Used first when more than one key is set (order: OpenAI, then Groq, then Gemini). |
 | `GROQ_API_KEY` | Uses `https://api.groq.com/openai/v1/chat/completions` (model `llama-3.3-70b-versatile` unless `GROQ_MODEL` is set; the larger model understands Roman Urdu, Urdu and follow-up questions far better than the small one). |
-| `GEMINI_API_KEY` | Uses Google's OpenAI-compatible endpoint `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` (model `gemini-2.5-flash` unless `GEMINI_MODEL` is set). For Gemini 2.5 Flash the request switches hidden "thinking" off (`reasoning_effort: "none"`) so answers are fast and are not cut short by thinking tokens, and every Gemini request allows 1,024 output tokens (the other providers 500); the answer shown is still cut to 2,000 characters. |
+| `GEMINI_API_KEY` | Uses Google's native Gemini API: `POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent` (model `gemini-2.5-flash` unless `GEMINI_MODEL` is set; the model name is URL-encoded in the path). The key is sent in the `x-goog-api-key` header and never appears in the URL. The request is the native format: `systemInstruction`, `contents` (earlier assistant messages become role `model`; leading model turns are dropped and neighbouring turns of one role are joined, because Gemini wants a conversation that starts with the user and alternates) and `generationConfig` with `temperature` 0.2 and `maxOutputTokens` 1024. For 2.5 Flash and 2.5 Flash-Lite it also sends `thinkingConfig: { thinkingBudget: 0 }`, so hidden thinking tokens cannot use up the budget and answers are fast; other models (2.5 Pro cannot run without thinking) get only the larger budget. The text is read from `candidates[0].content.parts` and cut to 2,000 characters. Google's OpenAI-compatible endpoint is not used. |
 
 ## What the function accepts and returns
 `POST` with `content-type: application/json` and `{ "question": string (1 to 1000 chars), "context"?: object, "lang"?: "en" | "roman" | "ur", "history"?: [{ "role": "user" | "assistant", "content": string }] }`.
@@ -50,6 +50,9 @@ The built-in assistant answers, and it now treats "give me an example" / "masla 
 `bun test tests/ai` covers the function's validation, provider selection, the exact upstream request, failures and timeouts, the rate
 limit, that the key never appears in client source, the browser client's quiet failures, and the automatic fallback.
 **Not tested live:** no real model was called (no key was configured here), so answer quality and the deployed Vercel route are untested.
+
+## Logging
+When a provider answers with an error, the function logs exactly one line, `pulserank chat upstream <provider> <status>` (for example `pulserank chat upstream gemini 400`), and returns `502 {"ok":false,"error":"upstream_failed"}`. It never logs the key, the question, the page data or the provider's error text. That line is what to look for in the Vercel function logs.
 
 ## Chat history (this browser only)
 The chat keeps its conversations in the browser's `localStorage` (key `pulserank_chat_sessions_v1`). There is no login and no server database, and nothing is sent anywhere because of it.

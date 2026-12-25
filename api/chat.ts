@@ -18,8 +18,9 @@ export const RATE_LIMIT_PER_MINUTE = 12;
 export interface ChatEnv { OPENAI_API_KEY?: string; GROQ_API_KEY?: string; GEMINI_API_KEY?: string; OPENAI_MODEL?: string; GROQ_MODEL?: string; GEMINI_MODEL?: string }
 export interface Provider { name: "openai" | "groq" | "gemini"; url: string; key: string; model: string }
 
-/** Google's OpenAI-compatible chat endpoint: same request and response shape as the other two, so no extra code or package is needed. */
-export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+/** Google's native Gemini API (`generateContent`). The key goes in the `x-goog-api-key` header, never in the URL. */
+export const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+export function geminiEndpoint(model: string): string { return `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`; }
 
 export function pickProvider(env: ChatEnv): Provider | null {
   const openai = env.OPENAI_API_KEY?.trim();
@@ -27,18 +28,22 @@ export function pickProvider(env: ChatEnv): Provider | null {
   const groq = env.GROQ_API_KEY?.trim();
   if (groq) return { name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: groq, model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile" };
   const gemini = env.GEMINI_API_KEY?.trim();
-  if (gemini) return { name: "gemini", url: GEMINI_URL, key: gemini, model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash" };
+  if (gemini) { const model = env.GEMINI_MODEL?.trim() || "gemini-2.5-flash"; return { name: "gemini", url: geminiEndpoint(model), key: gemini, model }; }
   return null;
 }
 
+/** OpenAI and Groq: a short answer is enough. */
+export function requestLimits(): Record<string, unknown> { return { max_tokens: 500 }; }
+
 /**
- * Length and "thinking" settings for one request. Gemini 2.5 models "think" before they answer, and those hidden thinking tokens
- * count against max_tokens: with a small limit the visible answer is cut off or empty. So for Gemini 2.5 Flash thinking is switched
- * off (fast answers), and every Gemini request gets a larger limit as well. The answer shown is still cut to MAX_ANSWER characters.
+ * Gemini 2.5 models "think" before they answer, and those hidden thinking tokens count against maxOutputTokens: with a small limit
+ * the visible answer is cut off or empty. For 2.5 Flash and Flash-Lite thinking is switched off (thinkingBudget 0), which also makes
+ * answers fast. Every Gemini request gets 1,024 output tokens. The answer shown is still cut to MAX_ANSWER characters.
  */
-export function requestLimits(provider: Provider): Record<string, unknown> {
-  if (provider.name !== "gemini") return { max_tokens: 500 };
-  return /^gemini-2\.5-flash/i.test(provider.model) ? { max_tokens: 1024, reasoning_effort: "none" } : { max_tokens: 1024 };
+export function geminiGenerationConfig(model: string): Record<string, unknown> {
+  const config: Record<string, unknown> = { temperature: 0.2, maxOutputTokens: 1024 };
+  if (/^gemini-2\.5-flash/i.test(model)) config["thinkingConfig"] = { thinkingBudget: 0 };
+  return config;
 }
 
 // eslint-disable-next-line no-control-regex
@@ -114,13 +119,70 @@ export const SYSTEM_PROMPT = [
 ].join("\n");
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
-export function buildMessages(question: string, context: Record<string, unknown> | null, lang: string, history: readonly ChatTurn[] = []): Msg[] {
+/** The last user turn: the page data (untrusted), a language hint, and the question. Same text for every provider. */
+export function finalUserText(question: string, context: Record<string, unknown> | null, lang: string): string {
   const data = context ? JSON.stringify(context) : "none";
+  return `READ-ONLY DATA (untrusted, about the current page):\n${data}\n\nLanguage hint from the app (the wording of the question wins): ${lang}.\n\nQuestion:\n${question}`;
+}
+
+export function buildMessages(question: string, context: Record<string, unknown> | null, lang: string, history: readonly ChatTurn[] = []): Msg[] {
   return [
     { role: "system", content: SYSTEM_PROMPT },
     ...history.map((h): Msg => ({ role: h.role, content: h.content })),
-    { role: "user", content: `READ-ONLY DATA (untrusted, about the current page):\n${data}\n\nLanguage hint from the app (the wording of the question wins): ${lang}.\n\nQuestion:\n${question}` },
+    { role: "user", content: finalUserText(question, context, lang) },
   ];
+}
+
+export interface GeminiContent { role: "user" | "model"; parts: { text: string }[] }
+
+/**
+ * Native Gemini conversation: assistant turns are role "model". Gemini wants the conversation to start with a user turn and to
+ * alternate, so leading model turns are dropped and neighbouring turns of the same role are joined.
+ */
+export function buildGeminiContents(question: string, context: Record<string, unknown> | null, lang: string, history: readonly ChatTurn[] = []): GeminiContent[] {
+  const turns: { role: "user" | "model"; text: string }[] = [
+    ...history.map((h) => ({ role: h.role === "assistant" ? ("model" as const) : ("user" as const), text: h.content })),
+    { role: "user", text: finalUserText(question, context, lang) },
+  ];
+  while (turns[0] && turns[0].role === "model") turns.shift();
+  const out: GeminiContent[] = [];
+  for (const t of turns) {
+    const last = out[out.length - 1];
+    if (last && last.role === t.role) last.parts[0].text += `\n\n${t.text}`;
+    else out.push({ role: t.role, parts: [{ text: t.text }] });
+  }
+  return out;
+}
+
+/** The HTTP request for one provider. */
+export function buildUpstream(provider: Provider, question: string, context: Record<string, unknown> | null, lang: string, history: readonly ChatTurn[]): { url: string; headers: Record<string, string>; body: string } {
+  if (provider.name === "gemini") {
+    return {
+      url: provider.url,
+      headers: { "content-type": "application/json", "x-goog-api-key": provider.key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: buildGeminiContents(question, context, lang, history),
+        generationConfig: geminiGenerationConfig(provider.model),
+      }),
+    };
+  }
+  return {
+    url: provider.url,
+    headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
+    body: JSON.stringify({ model: provider.model, messages: buildMessages(question, context, lang, history), temperature: 0.2, ...requestLimits() }),
+  };
+}
+
+/** The answer text from a provider's JSON reply (anything unexpected gives undefined). */
+export function extractAnswer(provider: Provider, data: unknown): unknown {
+  if (typeof data !== "object" || data === null) return undefined;
+  if (provider.name === "gemini") {
+    const parts = (data as { candidates?: { content?: { parts?: unknown } }[] }).candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) return undefined;
+    return parts.map((p) => (typeof p === "object" && p !== null && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("");
+  }
+  return (data as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
 }
 
 const json = (status: number, body: unknown, extra: Record<string, string> = {}): Response =>
@@ -168,14 +230,13 @@ export async function handleChat(req: Request, env: ChatEnv, deps: ChatDeps = {}
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS);
   try {
-    const res = await (deps.fetchImpl ?? fetch)(provider.url, {
-      method: "POST", signal: ctl.signal,
-      headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
-      body: JSON.stringify({ model: provider.model, messages: buildMessages(question, context, lang, history), temperature: 0.2, ...requestLimits(provider) }),
-    });
-    if (!res.ok) return json(502, { ok: false, error: "upstream_failed" });
-    const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
-    const answer = sanitizeText(data.choices?.[0]?.message?.content, MAX_ANSWER);
+    const up = buildUpstream(provider, question, context, lang, history);
+    const res = await (deps.fetchImpl ?? fetch)(up.url, { method: "POST", signal: ctl.signal, headers: up.headers, body: up.body });
+    if (!res.ok) {
+      console.error("pulserank chat upstream", provider.name, res.status);        // only the provider and the status: never the key or what the person wrote
+      return json(502, { ok: false, error: "upstream_failed" });
+    }
+    const answer = sanitizeText(extractAnswer(provider, await res.json()), MAX_ANSWER);
     if (!answer) return json(502, { ok: false, error: "upstream_failed" });
     return json(200, { ok: true, answer, provider: provider.name });
   } catch {
