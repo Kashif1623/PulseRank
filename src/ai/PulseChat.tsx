@@ -83,6 +83,10 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
   const ask = useCallback(async (raw: string) => {
     const q = raw.trim();
     if (!q || busy) return;
+    // The conversation so far: the welcome line and unfinished placeholders are not part of it.
+    const history = msgs
+      .filter((m) => m.id !== WELCOME.id && !m.running && m.text.trim() !== "")
+      .map((m) => ({ role: m.role === "ai" ? ("assistant" as const) : ("user" as const), content: m.text }));
     const userId = nextId.current++;
     const aiId = nextId.current++;
     setMsgs(prev => [...prev, { id: userId, role: "user", text: q }, { id: aiId, role: "ai", text: "", running: true, steps: [] }]);
@@ -94,6 +98,7 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
         q,
         { wallet: address, walletChainId: chainId, client: client },
         steps => patch({ steps }),
+        { history },
       );
       patch({
         running: false, text: reply.text, steps: reply.steps, totalMs: reply.totalMs,
@@ -104,7 +109,7 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
     } finally {
       setBusy(false);
     }
-  }, [address, chainId, client, busy]);
+  }, [address, chainId, client, busy, msgs]);
 
   const go = (a: ChatAction) => {
     window.dispatchEvent(new CustomEvent("pulserank:navigate", { detail: a.tab }));
@@ -119,6 +124,9 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
             <div className={m.role === "user" ? "max-w-[85%]" : "max-w-[94%] w-full"}>
               {m.role === "ai" && m.steps && m.steps.length > 0 && (
                 <ThinkingBox steps={m.steps} running={!!m.running} totalMs={m.totalMs} usedChain={m.usedChain} />
+              )}
+              {m.role === "ai" && m.running && !m.text && (!m.steps || m.steps.length === 0) && (
+                <div className="text-xs px-3 py-2 rounded-2xl inline-block" style={{ background: "rgba(255,255,255,0.85)", color: T.muted, border: `1px solid ${T.border}` }}>Thinking…</div>
               )}
               {(m.role === "user" || m.text) && (
                 <div className="text-xs px-3 py-2 rounded-2xl"

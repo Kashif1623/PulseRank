@@ -9,7 +9,7 @@ import { raterConcentration } from "../../src/passport/concentration";
 import { buildPassportContext } from "../../src/passport/assistantContext";
 import { computeVerifiedWork, type PassportRow } from "../../src/passport/compute";
 import { loadAgentList } from "../../src/passport/list";
-import { sanitizeContext, MAX_CONTEXT_BYTES } from "../../api/_chatCore";
+import { sanitizeContext, MAX_CONTEXT_BYTES } from "../../api/chat";
 import { createElement } from "react";
 
 const WALLET = "0x7BfEAfC7857C3b678F0beC15f9D25c26D4c08BA5";

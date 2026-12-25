@@ -36,12 +36,24 @@ const SUGGEST: Record<string, string> = {
 
 const LANG_NAME: Record<Lang, string> = { en: "English", roman: "Roman Urdu", ur: "Urdu" };
 
+// Words that say "give me an example / tell me what kind of problem": a request to be told, not to be scanned.
+const EXAMPLE_CUE = /\b(examples?|for example|for instance|e\.g\.?|sample|such as|maslan|misal|misaal|udaharan|koi (ek |aik )?(masla|maslay|problem|issue)|(masla|maslay|problem|issues?)\s+(kesa|kaisa|kaise|kese|kis tarah|konsa|kon sa|kaun sa|kya)|(kesa|kaisa|konsa|kon sa|kaun sa|kis tarah ka|kya)\s+(masla|maslay|problem|issue)|what (kind|type|sort)s? of (problems?|issues?)|which (problems?|issues?)|what (problems?|issues?) (can|do|could))\b|مثال|مسئلہ کیسا|کون سا مسئلہ|کوئی مسئلہ/;
+// Words that say "my own wallet, agent or stream".
+const OWN_CUE = /\b(my|mine|mera|meri|mere|apna|apni|apne|connected|scan|inspect|check (my|the|connected))\b|میرا|میری|میرے|اپنا|اپنی/;
+
+/** "Give me an example of a problem you can solve": explain, do not ask for a wallet. */
+export function asksForExamples(q: string): boolean {
+  const s = q.toLowerCase();
+  return EXAMPLE_CUE.test(s) && !OWN_CUE.test(s) && !ADDRESS.test(s);
+}
+
 /** Questions that should trigger a live scan instead of a knowledge answer. */
 export function wantsDiagnosis(q: string): boolean {
   const s = q.toLowerCase();
   if (ADDRESS.test(s)) return true;
-  if (/(scan|diagnos|root cause|masla|maslay|kya hua|kharab|stuck|at risk|inspect (my|the)|check (my|the|connected))/.test(s)) return true;
-  const trouble = /(why|kyun|kyu|not working|not updating|failing|failed|error|problem|issue|dead|timed out|risk)/.test(s);
+  if (asksForExamples(s)) return false;
+  if (/(scan|diagnos|root cause|kya hua|kharab|stuck|at risk|inspect (my|the)|check (my|the|connected))/.test(s)) return true;
+  const trouble = /(why|kyun|kyu|masla|maslay|not working|not updating|failing|failed|error|problem|issue|dead|timed out|risk)/.test(s);
   const mine = /(my|mera|meri|mere|apna|apni|connected|wallet|agent|stream|payout|funds?)/.test(s);
   return trouble && mine;
 }

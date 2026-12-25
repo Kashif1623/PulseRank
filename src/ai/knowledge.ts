@@ -38,6 +38,24 @@ export const TOPICS: Topic[] = [
     }),
   },
   {
+    id: "examples",
+    // "give me an example", "masla kesa", "maslan", "koi ek masla batao": the question is what PulseRank AI can catch, not a scan request.
+    patterns: [
+      /\b(examples?|for example|for instance|sample|maslan|misal|misaal)\b/,
+      /\b(masla|maslay|problems?|issues?)\s+(kesa|kaisa|kaise|kese|kis tarah|konsa|kon sa|kaun sa|kya)\b|\b(kesa|kaisa|konsa|kon sa|kaun sa|kya)\s+(masla|maslay|problem|issue)\b/,
+      /\bkoi (ek |aik )?(masla|maslay|problem|issue)\b/,
+      /what (kind|type|sort)s? of (problems?|issues?)|which (problems?|issues?)|what (problems?|issues?) (can|do|could)/,
+      /مثال|کون سا مسئلہ|کوئی مسئلہ/,
+    ],
+    weight: 4,
+    answer: () => ({
+      en: "Here are real problems I can catch, with what each one means:\n- **Missed heartbeats**: the agent went quiet past its interval plus grace, so anyone can end the stream. The funder gets the unearned USDC back and the agent loses 100 score points.\n- **A stream stuck after its end**: the duration is over but nobody has settled it, so the agent's USDC is not paid out and the funder's refund is not returned. Settling fixes it.\n- **Low USDC on Arc**: USDC is also the gas token here, so a wallet with almost none cannot send heartbeats or settle.\n- **One payer funding almost everything**: if one wallet funds most of an agent's counted work, the work history is less convincing.\n- **Paused or reclaimed early**: a funder paused the stream, or ended it before the time was up.\n\nSay \"scan my wallet\" if you want me to check yours live, or ask about any one of these.",
+      roman: "Yeh asli masle hain jo main pakad sakta hoon, aur har ek ka matlab:\n- **Heartbeats miss hona**: agent interval aur grace ke baad bhi khamosh raha, is liye koi bhi stream khatam kar sakta hai. Funder ka unearned USDC wapas aata hai aur agent ka score 100 points kam hota hai.\n- **Khatam hone ke baad atki stream**: muddat poori ho gayi lekin kisi ne settle nahi ki, is liye agent ka USDC nahi mila aur funder ka refund wapas nahi aya. Settle karne se theek ho jata hai.\n- **Arc par USDC kam**: yahan USDC hi gas bhi hai, is liye jis wallet mein bohat kam ho woh heartbeat ya settle nahi bhej sakta.\n- **Ek hi payer sab kuch fund kare**: agar ek wallet agent ka zyada tar counted kaam fund kare to kaam ki history kam mazboot lagti hai.\n- **Pause ya jaldi reclaim**: funder ne stream pause ki, ya waqt poora hone se pehle khatam ki.\n\nAgar aap apna wallet live check karwana chahte hain to \"scan my wallet\" likhiye, ya inmein se kisi ek ke baare mein poochiye.",
+      ur: "یہ وہ حقیقی مسائل ہیں جو میں پکڑ سکتا ہوں:\n- **heartbeat مس ہونا**: agent وقفے اور grace کے بعد بھی خاموش رہا، اس لیے کوئی بھی stream ختم کر سکتا ہے۔ funder کو بغیر کمایا USDC واپس ملتا ہے اور agent کے score میں 100 پوائنٹس کم ہوتے ہیں۔\n- **ختم ہونے کے بعد رکی ہوئی stream**: مدت پوری ہو گئی مگر کسی نے settle نہیں کی، اس لیے agent کو USDC نہیں ملا اور funder کا refund واپس نہیں آیا۔ settle کرنے سے ٹھیک ہو جاتا ہے۔\n- **Arc پر USDC کم**: یہاں USDC ہی gas بھی ہے، اس لیے بہت کم والا wallet heartbeat یا settle نہیں بھیج سکتا۔\n- **ایک ہی payer سب کچھ fund کرے**: اگر ایک wallet زیادہ تر کام fund کرے تو کام کی تاریخ کم مضبوط لگتی ہے۔\n- **pause یا جلدی reclaim**: funder نے stream روکی یا وقت پورا ہونے سے پہلے ختم کی۔\n\nاگر آپ اپنا wallet لائیو چیک کروانا چاہتے ہیں تو \"scan my wallet\" لکھیں۔",
+    }),
+    related: ["heartbeat", "timeout", "settle"],
+  },
+  {
     id: "overview",
     patterns: [/pulse ?rank/, /\b(protocol|project|app|dapp)\b.*\b(what|kya|about)\b/, /what is (this|it)\b/, /yeh kya hai|ye kya hai/],
     weight: 2,

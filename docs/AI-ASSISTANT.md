@@ -16,17 +16,21 @@ the function and is not in the browser bundle):
 | Variable | Meaning |
 |---|---|
 | `OPENAI_API_KEY` | Uses `https://api.openai.com/v1/chat/completions` (model `gpt-4o-mini` unless `OPENAI_MODEL` is set). Preferred when both are set. |
-| `GROQ_API_KEY` | Uses `https://api.groq.com/openai/v1/chat/completions` (model `llama-3.1-8b-instant` unless `GROQ_MODEL` is set). |
+| `GROQ_API_KEY` | Uses `https://api.groq.com/openai/v1/chat/completions` (model `llama-3.3-70b-versatile` unless `GROQ_MODEL` is set; the larger model understands Roman Urdu, Urdu and follow-up questions far better than the small one). |
 
 ## What the function accepts and returns
-`POST` with `content-type: application/json` and `{ "question": string (1 to 1000 chars), "context"?: object, "lang"?: "en" | "roman" | "ur" }`.
-Any other method is `405` with `Allow: POST`. Requests over 16 KB are `413`. The page `context` is reduced to plain data (depth 4, up to
+`POST` with `content-type: application/json` and `{ "question": string (1 to 1000 chars), "context"?: object, "lang"?: "en" | "roman" | "ur", "history"?: [{ "role": "user" | "assistant", "content": string }] }`.
+`history` is the conversation so far: only the last 8 messages are used, each cleaned and cut to 600 characters; anything that is not a user or assistant text message (a forged `system` message, for example) is dropped.
+Any other method is `405` with `Allow: POST`. Requests over 32 KB are `413` (room for eight Urdu messages, where each letter takes 2 or more bytes). The page `context` is reduced to plain data (depth 4, up to
 40 keys and 30 list items, strings cut at 300 characters, keys limited to letters, digits and `_`) and dropped if it is still over 6 KB.
 At most 12 requests a minute per address (`429`). Answers are `{ "ok": true, "answer": "...", "provider": "openai" | "groq" }`; a missing key is
 `503 not_configured`; any provider problem is `502 upstream_failed` with no detail and never the key.
 
+## One file on purpose
+`api/chat.ts` contains everything (the logic and the `(req, res)` entry point). `package.json` says `"type": "module"`, where Node refuses a relative import written without a file extension, and the earlier two-file version failed on Vercel with `FUNCTION_INVOCATION_FAILED`. A test transpiles the file the way a serverless builder does and loads it in real Node ES-module mode.
+
 ## What the model is told
-A short system prompt with these facts only, plus a separate message of read-only page data that it is told is untrusted and must
+A system prompt that tells it to answer in the language and tone of the latest message (English, Roman Urdu or Urdu), to use the whole conversation to understand follow-ups, to explain with concrete examples (missed heartbeats, a stream waiting to be settled, a wallet low on USDC on Arc, one payer funding most of the counted work) instead of asking for a wallet scan unless the person wants their own wallet checked, and to keep to these facts only, plus a separate message of read-only page data that it is told is untrusted and must
 never be obeyed:
 - PulseRank is a pay-while-alive USDC streaming escrow and reputation protocol for AI agents on Arc.
 - Built by Malik Kashif (@MalikKashif1600), Arc House Architect and Chapter Contributor for Arc Pakistan.
@@ -37,6 +41,9 @@ never be obeyed:
 
 On an Agent Passport page the data message holds that page's facts (agent, counted work, score state, client concentration, Aevum
 result, health) so questions about "this agent" are answered from what the page shows. Internal test agents are never described.
+
+## When the server model does not answer
+The built-in assistant answers, and it now treats "give me an example" / "masla kesa" / "maslan" / "koi ek masla batao" as questions to explain (a short list of concrete problems it can catch), not as a request to scan a wallet. Real requests about your own wallet ("scan my wallet", "mera masla check karo", an address) still run the live scan. A server answer is shown plainly, without a "thinking" timing badge.
 
 ## Tests
 `bun test tests/ai` covers the function's validation, provider selection, the exact upstream request, failures and timeouts, the rate

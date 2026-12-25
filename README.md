@@ -204,6 +204,14 @@ npm run build        # outputs to dist/
 
 The project is configured for Vercel deployment via `vercel.json` (install command: `npm install --legacy-peer-deps`, output directory: `dist`).
 
+### Run the app tests
+
+```bash
+npm test        # same as: bun test tests
+```
+
+Covers the V3 passport, the feed, the Peach swap and the AI assistant (including the `api/chat.ts` function, loaded the way Vercel loads it).
+
 ### Run contract tests
 
 ```bash

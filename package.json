@@ -22,7 +22,8 @@
     "owner-ops:circle": "bun run scripts/owner-ops-circle.ts",
     "deploy:v3": "bun run scripts/deploy-v3-circle.ts",
     "deploy:records": "bun run scripts/deploy-records-circle.ts",
-    "feed:snapshot": "bun run scripts/feed-snapshot.ts"
+    "feed:snapshot": "bun run scripts/feed-snapshot.ts",
+    "test": "bun test tests"
   },
   "dependencies": {
     "@circle-fin/adapter-viem-v2": "^1.18.0",

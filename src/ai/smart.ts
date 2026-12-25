@@ -3,13 +3,15 @@
 import { detectLang } from "./language";
 import { isYieldQuestion } from "./knowledge";
 import { runAssistant, wantsDiagnosis, type AssistantContext, type AssistantReply, type ThinkStep } from "./engine";
-import { askRemote } from "./remote";
+import { askRemote, type ChatTurn } from "./remote";
 import { getViewContext } from "./viewContext";
 
 export interface SmartDeps {
   ask?: typeof askRemote;
   local?: typeof runAssistant;
   viewContext?: () => Record<string, unknown> | null;
+  /** The conversation so far (the last 8 messages are sent to the server model). */
+  history?: readonly ChatTurn[];
 }
 
 export async function runSmartAssistant(
@@ -21,17 +23,14 @@ export async function runSmartAssistant(
   const local = deps.local ?? runAssistant;
   if (wantsDiagnosis(question) || isYieldQuestion(question)) return local(question, ctx, onUpdate);
 
-  const started = performance.now();
   let remote: { answer: string } | null = null;
   try {
-    remote = await (deps.ask ?? askRemote)(question, (deps.viewContext ?? getViewContext)(), detectLang(question));
+    remote = await (deps.ask ?? askRemote)(question, (deps.viewContext ?? getViewContext)(), detectLang(question), deps.history ?? []);
   } catch {
     remote = null;
   }
   if (!remote) return local(question, ctx, onUpdate);       // no key, no route, timeout, error: the usual assistant, nothing shown
 
-  const ms = Math.round(performance.now() - started);
-  const steps: ThinkStep[] = [{ label: "Answered by the PulseRank AI service", status: "ok", ms }];
-  onUpdate(steps);
-  return { text: remote.answer, actions: [], suggestions: [], steps, totalMs: ms, usedChain: false };
+  // A server answer shows as a plain answer: no "thinking" steps and no timing badge, because nothing was worked out locally.
+  return { text: remote.answer, actions: [], suggestions: [], steps: [], totalMs: 0, usedChain: false };
 }
