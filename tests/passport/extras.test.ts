@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { AEVUM_ERROR_TTL_MS, AEVUM_TTL_MS, aevumCheckUrl, clearAevumCache, fetchAevumRecord, parseAevumScore } from "../../src/passport/aevum";
 import { CLIENT_WORDS, RATER_WORDS, countsText, pillText, raterConcentration } from "../../src/passport/concentration";
@@ -246,5 +247,17 @@ describe("npm installs resolve on Vercel's own builder", () => {
     const rc = (await Bun.file(".npmrc").text()).trim().split("\n").map((l) => l.trim());
     expect(rc).toContain("legacy-peer-deps=true");
     expect(JSON.parse(await Bun.file("vercel.json").text()).installCommand).toContain("--legacy-peer-deps");   // still set for the app build
+  });
+});
+
+describe("the public demo agents are shown, never hidden", () => {
+  test("pulserank-demo-research (with its data: profile link) is not treated as a test agent", () => {
+    const profileURI = `data:application/json,${encodeURIComponent(JSON.stringify({ schema: "pulserank-agent/v1", name: "PulseRank Demo Research" }))}`;
+    expect(isTestAgent({ name: "pulserank-demo-research", profileURI })).toBe(false);
+  });
+  test("the example links in the README and docs point at the two demo passports", () => {
+    const readme = readFileSync("README.md", "utf8"), doc = readFileSync("docs/PASSPORT.md", "utf8");
+    for (const url of ["https://www.pulserank.tech/agent/84532/3", "https://www.pulserank.tech/agent/5042002/2"]) { expect(readme).toContain(url); expect(doc).toContain(url); }
+    expect(readme + doc).not.toMatch(/agent\/84532\/2\b|agent\/5042002\/1\b/);          // those two are smoke agents
   });
 });

@@ -90,3 +90,26 @@ The script is testnet and local only. It refuses mainnets and refuses a V3 core 
   `no-cors`, so "reachable" only means the server answered; the browser hides its status code.
 - **Test agents.** Names like `smoke123456` and profile links starting `ipfs://smoke` are internal test agents. They are left out of lists, filters
   and the assistant's context, and their passport page says it is not shown publicly.
+
+## Example passports
+
+Two public demo agents exist so there is always a passport to look at. Both are on test networks with test USDC.
+
+| Network | Link | Agent | Counted stream |
+|---|---|---|---|
+| Base Sepolia (84532) | <https://www.pulserank.tech/agent/84532/3> | `pulserank-demo-research` (#3) | stream #5, 1.00 USDC, full duration, label Research |
+| Arc Testnet (5042002) | <https://www.pulserank.tech/agent/5042002/2> | `pulserank-demo-research` (#2) | stream #4, 1.00 USDC, full duration, label Research |
+
+What each one shows: 1 counted job, 0.999999 USDC credited (0.000001 USDC is rounding dust returned to the funder), 1 client, the client's "Research" label, the agent's profile file (matching the hash stored on chain), and proof links for the funding, the settlement and the label. The score stays at the 400 starting value: a score outcome needs a stream of at least 1 hour, and these run 60 seconds.
+
+The earlier smoke-test agents (`smoke…` names) are hidden everywhere by design, so they are not examples.
+
+### Creating a demo agent yourself (test networks only)
+
+```bash
+FUNDER_PRIVATE_KEY=… DEMO_AGENT_PRIVATE_KEY=… KEEPER_PRIVATE_KEY=… \
+  bun run scripts/seed-demo-agent.ts --rpc <testnet rpc> --state <deploy state json> \
+  --passport contracts/deployments/passport-<network>.json [--name pulserank-demo-research] [--agent-id N] [--cancel-stuck]
+```
+
+Use three different throwaway wallets (never a mainnet key; the script refuses any chain that is not a known testnet). The registry accepts names with `a-z`, `0-9`, `.`, `_` and `-` (3 to 31 characters), so the readable name lives in the profile file. `--agent-id` resumes with an agent you already registered, and `--cancel-stuck` cancels this funder's own waiting proposals for that agent (an interrupted run can leave them holding USDC) and claims the refund before it starts.
