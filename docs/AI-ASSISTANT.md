@@ -49,3 +49,10 @@ The built-in assistant answers, and it now treats "give me an example" / "masla 
 `bun test tests/ai` covers the function's validation, provider selection, the exact upstream request, failures and timeouts, the rate
 limit, that the key never appears in client source, the browser client's quiet failures, and the automatic fallback.
 **Not tested live:** no real model was called (no key was configured here), so answer quality and the deployed Vercel route are untested.
+
+## Chat history (this browser only)
+The chat keeps its conversations in the browser's `localStorage` (key `pulserank_chat_sessions_v1`). There is no login and no server database, and nothing is sent anywhere because of it.
+- **Saved:** the 20 most recent chats. Each has a short title taken from the first question, the time of its last message, and its messages (the newest 60, each cut to 4,000 characters). The welcome line and unfinished replies are not saved, and a chat with no question yet is not saved.
+- **Controls:** **History** opens the list (title, date and time, message count). One tap resumes a chat; opening a chat does not move it up the list. The bin deletes one chat. **Clear all** asks for confirmation first. **New chat** starts a fresh thread and keeps the current one. Both buttons wait while a reply is being written.
+- **Safe by design:** corrupt or hand-edited data is ignored (bad entries are dropped, the rest kept). If the browser's storage is full, the oldest chats are dropped until the rest fit. If the browser refuses storage altogether (private mode, blocked cookies), chats are kept in memory for the visit and the list says they last only until the tab is closed.
+- **Privacy:** chats are on this device only. Clearing the browser's site data also clears them.

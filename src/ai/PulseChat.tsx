@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount, usePublicClient } from "wagmi";
-import { Send } from "lucide-react";
+import { Clock, Plus, Send } from "lucide-react";
 import { type AssistantReply, type ChatAction, type ThinkStep } from "./engine";
 import { runSmartAssistant } from "./smart";
 import { ThinkingBox } from "./ThinkingBox";
+import { ChatHistoryPanel } from "./ChatHistoryPanel";
+import { defaultStore, newSessionId, sessionFromMessages, type ChatSession } from "./chatHistory";
 
 const ARC_MAINNET_ID = 5042;
 const T = {
@@ -76,9 +78,44 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const nextId = useRef(1);
+  // Saved chats (this browser only). The current chat is saved by the effect below; the list is read fresh whenever History is opened.
+  const store = defaultStore();
+  const [view, setView] = useState<"chat" | "history">("chat");
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [sessionId, setSessionId] = useState(() => newSessionId());
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
+
+  // Save the conversation after every finished reply. A chat with no question yet is not saved, and merely opening an
+  // old chat does not count as new activity (it keeps its place in the list until you write in it).
+  const changed = useRef(false);
+  useEffect(() => {
+    if (busy || !changed.current) return;
+    const saved = sessionFromMessages(sessionId, msgs.filter((m) => m.id !== WELCOME.id), Date.now());
+    if (saved) store.upsert(saved);
+  }, [msgs, busy, sessionId, store]);
+
+  const resetChat = () => { changed.current = false; setMsgs([WELCOME]); nextId.current = 1; setInput(""); setSessionId(newSessionId()); };
+  const startNewChat = () => { resetChat(); setView("chat"); };
+  const toggleHistory = () => {
+    if (view === "history") { setView("chat"); return; }
+    setSessions(store.load());
+    setView("history");
+  };
+  const resume = (s: ChatSession) => {
+    setMsgs([WELCOME, ...s.messages.map((m, i) => ({ id: i + 1, role: m.role, text: m.text }))]);
+    nextId.current = s.messages.length + 1;
+    changed.current = false;
+    setSessionId(s.id);
+    setInput("");
+    setView("chat");
+  };
+  const removeSession = (id: string) => {
+    setSessions(store.remove(id));
+    if (id === sessionId) resetChat();
+  };
+  const clearAll = () => { store.clear(); setSessions([]); resetChat(); };
 
   const ask = useCallback(async (raw: string) => {
     const q = raw.trim();
@@ -87,6 +124,7 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
     const history = msgs
       .filter((m) => m.id !== WELCOME.id && !m.running && m.text.trim() !== "")
       .map((m) => ({ role: m.role === "ai" ? ("assistant" as const) : ("user" as const), content: m.text }));
+    changed.current = true;
     const userId = nextId.current++;
     const aiId = nextId.current++;
     setMsgs(prev => [...prev, { id: userId, role: "user", text: q }, { id: aiId, role: "ai", text: "", running: true, steps: [] }]);
@@ -116,8 +154,24 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.();
   };
 
+  const hasQuestion = msgs.some((m) => m.role === "user");
+  const barBtn = "inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 min-h-8 rounded-full disabled:opacity-40";
   return (
     <div className="flex flex-col h-full">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <button onClick={toggleHistory} disabled={busy} aria-pressed={view === "history"} aria-label={view === "history" ? "Back to chat" : "Chat history"}
+          className={barBtn} style={{ border: `1px solid ${T.border}`, color: T.accent, background: view === "history" ? "rgba(224,242,254,0.9)" : "rgba(240,249,255,0.8)" }}>
+          <Clock size={12} /> {view === "history" ? "Back to chat" : "History"}
+        </button>
+        <button onClick={startNewChat} disabled={busy || (!hasQuestion && view === "chat")} aria-label="New chat"
+          className={barBtn} style={{ border: `1px solid ${T.border}`, color: T.accent, background: "rgba(240,249,255,0.8)" }}>
+          <Plus size={12} /> New chat
+        </button>
+      </div>
+
+      {view === "history" ? (
+        <ChatHistoryPanel sessions={sessions} persistent={store.persistent} onOpen={resume} onDelete={removeSession} onClearAll={clearAll} />
+      ) : (<>
       <div className="flex-1 overflow-y-auto space-y-2 mb-3 pr-1" style={{ maxHeight: "min(340px, 42vh)" }} aria-live="polite">
         {msgs.map(m => (
           <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
@@ -196,6 +250,7 @@ export function PulseChat({ onNavigate }: { onNavigate?: () => void }) {
           <Send size={13} />
         </button>
       </div>
+      </>)}
     </div>
   );
 }
