@@ -51,7 +51,8 @@ export function buildPassportContext(i: PassportContextInput): Record<string, un
     clientConcentration: { level: i.concentration.level, uniqueClients: i.concentration.unique, countedStreams: i.concentration.total, topSharePct: i.concentration.topSharePct },
     aevum: !i.aevum || i.aevum.status === "error" ? { state: "unavailable" }
       : i.aevum.status === "none" ? { state: "no record" }
-      : { state: "record", right: i.aevum.correct, wrong: i.aevum.wrong, abandoned: i.aevum.abandoned, tooFewCallsToJudge: i.aevum.tooFew },
+      : i.aevum.status === "running" ? { state: "calls locked, not graded yet", lockedCalls: i.aevum.running }
+      : { state: "record", right: i.aevum.correct, wrong: i.aevum.wrong, abandoned: i.aevum.abandoned, tooFewCallsToJudge: i.aevum.tooFew, note: "abandoned calls count as wrong" },
     health: { payoutMatchesOwner: i.payoutMatchesOwner, publicEndpointHost: i.endpointHost ? clean(i.endpointHost, 80) : null },
   };
 }

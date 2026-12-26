@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, HeartPulse } from "lucide-react";
 import { T, box } from "./style";
-import { aevumCheckUrl, fetchAevumRecord, AEVUM_TTL_MS, type AevumRecord } from "./aevum";
+import { aevumCheckUrl, fetchAevumRecord, formatHitRate, AEVUM_TTL_MS, type AevumRecord } from "./aevum";
 import { CLIENT_WORDS, countsText, pillText, type Concentration } from "./concentration";
 import { liveCheckText, pickHealthEndpoint, runLiveCheck, walletHealth, type LiveCheck } from "./health";
 import type { AgentProfile } from "./metadataFetch";
@@ -36,6 +36,8 @@ export function AevumView({ record, wallet }: { record: AevumRecord | undefined;
       <p className="mt-0.5 text-[11px]" style={{ color: T.subtle }}>Read-only, from app.aevumprotocol.io. It is separate from the PulseRank score and never changes it.</p>
       {record.status === "none" ? (
         <p className="mt-2 text-xs" style={{ color: T.muted }}>No Aevum record found</p>
+      ) : record.status === "running" ? (
+        <p className="mt-2 text-xs" style={{ color: T.muted }}>{record.running === 1 ? "1 call locked, not graded yet" : `${record.running} calls locked, not graded yet`}</p>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -48,9 +50,10 @@ export function AevumView({ record, wallet }: { record: AevumRecord | undefined;
           </div>
           <p className="mt-2 text-xs" style={{ color: T.muted }}>
             {record.tooFew
-              ? `too few calls to judge (${record.counted} graded of ${record.minCalls} needed)`
-              : record.hitRate !== null ? `Hit rate ${Math.round(record.hitRate * 100)}% over ${record.counted} graded calls` : `${record.counted} graded calls`}
+              ? `too few calls to judge (${record.counted} counted of ${record.minCalls} needed)`
+              : record.hitRatePct !== null ? `Hit rate ${formatHitRate(record.hitRatePct)} over ${record.counted} counted calls` : `${record.counted} counted calls`}
           </p>
+          <p className="mt-0.5 text-[11px]" style={{ color: T.subtle }}>Abandoned calls count as wrong.</p>
         </>
       )}
       {link && (

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test } from "bun:test";
-import { AEVUM_ERROR_TTL_MS, AEVUM_TTL_MS, aevumCheckUrl, clearAevumCache, fetchAevumRecord, parseAevumScore } from "../../src/passport/aevum";
+import { AEVUM_ERROR_TTL_MS, AEVUM_TTL_MS, aevumCheckUrl, clearAevumCache, fetchAevumRecord, formatHitRate, parseAevumScore } from "../../src/passport/aevum";
 import { CLIENT_WORDS, RATER_WORDS, countsText, pillText, raterConcentration } from "../../src/passport/concentration";
 import { liveCheckText, pickHealthEndpoint, runLiveCheck, sameWallet, walletHealth } from "../../src/passport/health";
 import { isTestAgent } from "../../src/passport/testAgents";
@@ -9,8 +9,8 @@ const WALLET = "0x7BfEAfC7857C3b678F0beC15f9D25c26D4c08BA5";
 
 // ── Aevum ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** MOCK shaped like the real API answer (captured read-only), with values changed per test. */
-const body = (score: Record<string, unknown>, beta: Record<string, unknown> = {}) => ({
-  address: WALLET, summary: { total: 99, verified: 99, abandoned: 99 },
+const body = (score: Record<string, unknown>, beta: Record<string, unknown> = {}, summary: Record<string, unknown> = {}) => ({
+  address: WALLET, summary: { total: 99, verified: 99, abandoned: 99, ...summary },
   score: { version: "aevum-score-v1", counted: 0, correct: 0, wrong: 0, abandoned: 0, minCalls: 5, hitRate: null, value: null, status: "too_few", ...score },
   scoreV2Beta: { version: "aevum-score-v2-beta", counted: 50, correct: 50, wrong: 0, abandoned: 0, minCalls: 5, hitRate: 1, status: "ok", ...beta },
   recordUrl: "https://evil.example/steal",
@@ -21,22 +21,54 @@ describe("Aevum: only the score field is read", () => {
     expect(parseAevumScore(body({}))).toEqual({ status: "none" });
   });
   test("counts are right, wrong and abandoned, taken from score", () => {
-    const r = parseAevumScore(body({ counted: 7, correct: 5, wrong: 2, abandoned: 1, status: "ok", hitRate: 0.7142 }));
-    expect(r).toEqual({ status: "record", counted: 7, correct: 5, wrong: 2, abandoned: 1, minCalls: 5, tooFew: false, hitRate: 0.7142 });
+    const r = parseAevumScore(body({ counted: 7, correct: 5, wrong: 2, abandoned: 1, status: "ok", hitRate: 71.4 }));
+    expect(r).toEqual({ status: "record", counted: 7, correct: 5, wrong: 2, abandoned: 1, minCalls: 5, tooFew: false, hitRatePct: 71.4 });
   });
   test("scoreV2Beta and the other fields are strictly ignored", () => {
     // score says "too few"; the beta block (and the summary) claim a perfect record. We must report the score block.
     const r = parseAevumScore(body({ counted: 3, correct: 2, wrong: 1, abandoned: 0 }));
-    expect(r).toMatchObject({ status: "record", counted: 3, correct: 2, wrong: 1, tooFew: true, hitRate: null });
+    expect(r).toMatchObject({ status: "record", counted: 3, correct: 2, wrong: 1, tooFew: true, hitRatePct: null });
     // beta alone is never used: without a score field the answer is an error, not the beta numbers.
     const onlyBeta = { scoreV2Beta: { counted: 50, correct: 50, wrong: 0, abandoned: 0, minCalls: 5 } };
     expect(parseAevumScore(onlyBeta)).toEqual({ status: "error" });
   });
   test("'too few calls' comes from the status or from counted < minCalls, and hides the hit rate", () => {
-    expect(parseAevumScore(body({ counted: 4, correct: 4, status: "ok", hitRate: 1 }))).toMatchObject({ tooFew: true, hitRate: null });
-    expect(parseAevumScore(body({ counted: 9, correct: 9, status: "too_few", hitRate: 1 }))).toMatchObject({ tooFew: true, hitRate: null });
-    expect(parseAevumScore(body({ counted: 5, correct: 3, wrong: 2, status: "ok", hitRate: 0.6 }))).toMatchObject({ tooFew: false, hitRate: 0.6 });
-    expect(parseAevumScore(body({ counted: 5, correct: 3, wrong: 2, status: "ok", hitRate: 7 }))).toMatchObject({ hitRate: null });   // out of range
+    expect(parseAevumScore(body({ counted: 4, correct: 4, status: "ok", hitRate: 100 }))).toMatchObject({ tooFew: true, hitRatePct: null });
+    expect(parseAevumScore(body({ counted: 9, correct: 9, status: "too_few", hitRate: 100 }))).toMatchObject({ tooFew: true, hitRatePct: null });
+    expect(parseAevumScore(body({ counted: 5, correct: 3, wrong: 2, status: "ok", hitRate: 60 }))).toMatchObject({ tooFew: false, hitRatePct: 60 });
+  });
+  test("hitRate is already a percentage: 66.7 means 66.7%, not a ratio (5 or more counted calls)", () => {
+    const r = parseAevumScore(body({ counted: 6, correct: 4, wrong: 2, status: "ok", hitRate: 66.7 }));
+    expect(r).toEqual({ status: "record", counted: 6, correct: 4, wrong: 2, abandoned: 0, minCalls: 5, tooFew: false, hitRatePct: 66.7 });
+    expect(formatHitRate(66.7)).toBe("66.7%");
+    expect(formatHitRate(100)).toBe("100%");
+    expect(formatHitRate(50)).toBe("50%");
+    expect(formatHitRate(0)).toBe("0%");
+    expect(formatHitRate(33.333)).toBe("33.3%");
+    expect(parseAevumScore(body({ counted: 5, correct: 3, wrong: 2, status: "ok", hitRate: 66.74 }))).toMatchObject({ hitRatePct: 66.7 });
+    expect(parseAevumScore(body({ counted: 5, correct: 0, wrong: 5, status: "ok", hitRate: 0 }))).toMatchObject({ hitRatePct: 0 });
+    expect(parseAevumScore(body({ counted: 5, correct: 5, wrong: 0, status: "ok", hitRate: 100 }))).toMatchObject({ hitRatePct: 100 });
+    for (const bad of [100.5, -1, Number.NaN, Number.POSITIVE_INFINITY, "66.7", null, undefined])
+      expect(parseAevumScore(body({ counted: 5, correct: 3, wrong: 2, status: "ok", hitRate: bad }))).toMatchObject({ status: "record", hitRatePct: null });   // out of range or not a number
+  });
+  test("Aevum's house agent (0x5d41…6aD3): 2 right, 1 wrong, 3 counted of 5 needed, so too few to judge", () => {
+    // MOCK of the live answer for that wallet (read-only capture), kept as a fixture: hitRate 66.7 is shown only once 5 calls are counted.
+    const house = body({ counted: 3, correct: 2, wrong: 1, abandoned: 0, minCalls: 5, hitRate: 66.7, avgMoveBps: 147, value: null, status: "too_few", label: "Too few calls to judge (3 of 5)" }, {}, { total: 3, verified: 3, running: 0, abandoned: 0 });
+    expect(parseAevumScore(house)).toEqual({ status: "record", counted: 3, correct: 2, wrong: 1, abandoned: 0, minCalls: 5, tooFew: true, hitRatePct: null });
+  });
+  test("nothing counted yet but calls are locked (summary.running): not 'no record', but a running count", () => {
+    expect(parseAevumScore(body({}, {}, { running: 1 }))).toEqual({ status: "running", running: 1 });
+    expect(parseAevumScore(body({}, {}, { running: 4 }))).toEqual({ status: "running", running: 4 });
+    expect(parseAevumScore(body({}, {}, { running: 0 }))).toEqual({ status: "none" });
+    for (const bad of [-1, 1.5, "2", null, undefined, Number.NaN]) expect(parseAevumScore(body({}, {}, { running: bad }))).toEqual({ status: "none" });
+    expect(parseAevumScore({ score: body({}).score })).toEqual({ status: "none" });                               // no summary at all
+    expect(parseAevumScore({ score: body({}).score, summary: "x" })).toEqual({ status: "none" });
+  });
+  test("running calls change nothing once something is counted, and the beta block's own numbers never count", () => {
+    expect(parseAevumScore(body({ counted: 3, correct: 2, wrong: 1 }, {}, { running: 2 }))).toMatchObject({ status: "record", counted: 3 });
+    expect(parseAevumScore(body({ abandoned: 1 }, {}, { running: 2 }))).toMatchObject({ status: "record", abandoned: 1 });
+    const withBetaRunning = { ...body({}), scoreV2Beta: { running: 9, counted: 50 } };
+    expect(parseAevumScore(withBetaRunning)).toEqual({ status: "none" });
   });
   test("a record with only abandoned calls still counts as a record", () => {
     expect(parseAevumScore(body({ abandoned: 2 }))).toMatchObject({ status: "record", abandoned: 2, tooFew: true });
@@ -60,8 +92,18 @@ describe("Aevum: fetching and the 5-minute cache", () => {
     return { calls, f };
   }
 
+  test("a 'calls locked, not graded yet' answer is cached for 5 minutes like any other good answer", async () => {
+    const { calls, f } = counting(body({}, {}, { running: 2 }));
+    const deps = { fetchImpl: f, now: () => 1_000 };
+    expect(await fetchAevumRecord(WALLET, deps)).toEqual({ status: "running", running: 2 });
+    expect(await fetchAevumRecord(WALLET.toLowerCase(), deps)).toEqual({ status: "running", running: 2 });
+    expect(calls).toHaveLength(1);
+    expect(await fetchAevumRecord(WALLET, { fetchImpl: f, now: () => 1_000 + AEVUM_TTL_MS + 1 })).toEqual({ status: "running", running: 2 });
+    expect(calls).toHaveLength(2);
+  });
+
   test("asks the documented endpoint with the checksummed wallet and nothing else", async () => {
-    const { calls, f } = counting(body({ counted: 6, correct: 4, wrong: 2, status: "ok", hitRate: 0.66 }));
+    const { calls, f } = counting(body({ counted: 6, correct: 4, wrong: 2, status: "ok", hitRate: 66.7 }));
     const r = await fetchAevumRecord(WALLET.toLowerCase(), { fetchImpl: f });
     expect(r.status).toBe("record");
     expect(calls).toEqual([`https://app.aevumprotocol.io/api/record?address=${WALLET}`]);

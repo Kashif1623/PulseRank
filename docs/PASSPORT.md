@@ -77,9 +77,13 @@ The script is testnet and local only. It refuses mainnets and refuses a V3 core 
 
 ## Aevum, concentration and the health check
 - **Aevum track record** (`src/passport/aevum.ts`). Read-only `GET https://app.aevumprotocol.io/api/record?address=<owner>`, 5 second timeout,
-  cached 5 minutes per wallet (a failed request is retried after a minute). Only the `score` field is read: right, wrong and abandoned counts,
-  and "too few calls to judge" when Aevum's status or its minimum says so. `scoreV2Beta` and every other field are ignored. A wallet with no
-  graded calls shows "No Aevum record found"; a failure hides the block. It never touches the PulseRank score.
+  cached 5 minutes per wallet (a failed request is retried after a minute). The `score` field is read: right, wrong and abandoned counts,
+  and "too few calls to judge (N counted of 5 needed)" when Aevum's status or its minimum says so. Abandoned calls count as wrong, and the block says so.
+  `score.hitRate` is already a percentage (66.7 means 66.7%), so it is shown as is ("Hit rate 66.7% over 6 counted calls"), and only once
+  5 or more calls are counted. `scoreV2Beta` is ignored. The one other thing read is `summary.running`, and only for a wallet with nothing
+  counted yet: it shows "1 call locked, not graded yet" or "N calls locked, not graded yet" instead of "No Aevum record found". A wallet with
+  no counted calls and nothing running shows "No Aevum record found"; a failure hides the block. It never touches the PulseRank score.
+  Checked against Aevum's own house agent `0x5d41840C921cC566976D2334fc3a6A3CE70C6aD3` (2 right, 1 wrong, 3 counted of 5, hit rate 66.7, so too few to judge).
 - **Client concentration** (`src/passport/concentration.ts`). Unique clients out of counted streams and the top client's share. 3 or more streams
   with a top client at 60 percent or more is "High concentration"; fewer than 3 is "Too few streams"; otherwise "Diverse clients".
   Informational only. PulseRank has no ratings or feedback list, so the people measured are the funders of counted streams; the same helper

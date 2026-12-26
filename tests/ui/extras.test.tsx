@@ -17,7 +17,7 @@ const html = (n: React.ReactElement) => renderToStaticMarkup(n);
 
 // ── Aevum block ──────────────────────────────────────────────────────────────────────────────────────────────
 describe("the Aevum track record block", () => {
-  const rec = (over: Partial<Extract<AevumRecord, { status: "record" }>> = {}): AevumRecord => ({ status: "record", counted: 8, correct: 5, wrong: 2, abandoned: 1, minCalls: 5, tooFew: false, hitRate: 0.7, ...over });
+  const rec = (over: Partial<Extract<AevumRecord, { status: "record" }>> = {}): AevumRecord => ({ status: "record", counted: 8, correct: 5, wrong: 2, abandoned: 1, minCalls: 5, tooFew: false, hitRatePct: 70, ...over });
 
   test("is titled exactly 'Aevum track record', shows right / wrong / abandoned, and says it is separate from the PulseRank score", () => {
     const h = html(createElement(AevumView, { record: rec(), wallet: WALLET }));
@@ -26,12 +26,43 @@ describe("the Aevum track record block", () => {
     for (const t of ["Right", "Wrong", "Abandoned"]) expect(h).toContain(t);
     expect(h).toContain("separate from the PulseRank score");
     expect(h).toContain("never changes it");
-    expect(h).toContain("Hit rate 70% over 8 graded calls");
+    expect(h).toContain("Hit rate 70% over 8 counted calls");
+    expect(h).toContain("Abandoned calls count as wrong.");
+  });
+  test("a hit rate that Aevum sends as a percentage (66.7) is shown as 66.7%, not turned into a ratio", () => {
+    const h = html(createElement(AevumView, { record: rec({ counted: 6, correct: 4, wrong: 2, abandoned: 0, hitRatePct: 66.7 }), wallet: WALLET }));
+    expect(h).toContain("Hit rate 66.7% over 6 counted calls");
+    expect(h).not.toContain("6670%");
+    expect(h).not.toContain("67%");
+    expect(html(createElement(AevumView, { record: rec({ hitRatePct: 100 }), wallet: WALLET }))).toContain("Hit rate 100% over");
+    expect(html(createElement(AevumView, { record: rec({ hitRatePct: null }), wallet: WALLET }))).toContain("8 counted calls");
   });
   test("with too few graded calls it says 'too few calls to judge' and shows no hit rate", () => {
     const h = html(createElement(AevumView, { record: rec({ counted: 3, correct: 2, wrong: 1, abandoned: 0, tooFew: true, hitRate: null }), wallet: WALLET }));
-    expect(h).toContain("too few calls to judge (3 graded of 5 needed)");
+    expect(h).toContain("too few calls to judge (3 counted of 5 needed)");
+    expect(h).not.toContain("graded of");
     expect(h).not.toContain("Hit rate");
+    expect(h).toContain("Abandoned calls count as wrong.");
+  });
+  test("Aevum's house agent (2 right, 1 wrong, 3 counted of 5): the counts and the 'too few' line, nothing else", () => {
+    const h = html(createElement(AevumView, { record: { status: "record", counted: 3, correct: 2, wrong: 1, abandoned: 0, minCalls: 5, tooFew: true, hitRatePct: null }, wallet: "0x5d41840C921cC566976D2334fc3a6A3CE70C6aD3" }));
+    expect(h).toMatch(/>2<\/div><div[^>]*>Right</);
+    expect(h).toMatch(/>1<\/div><div[^>]*>Wrong</);
+    expect(h).toMatch(/>0<\/div><div[^>]*>Abandoned</);
+    expect(h).toContain("too few calls to judge (3 counted of 5 needed)");
+    expect(h).toContain('href="https://app.aevumprotocol.io/check/0x5d41840C921cC566976D2334fc3a6A3CE70C6aD3"');
+  });
+  test("nothing counted but calls locked: '1 call locked, not graded yet' / 'N calls locked, not graded yet', never 'No Aevum record found'", () => {
+    const one = html(createElement(AevumView, { record: { status: "running", running: 1 }, wallet: WALLET }));
+    expect(one).toContain("1 call locked, not graded yet");
+    expect(one).not.toContain("1 calls");
+    expect(one).not.toContain("No Aevum record found");
+    expect(one).toContain("Aevum track record");
+    expect(one).toContain("https://app.aevumprotocol.io/check/");
+    expect(one).not.toContain("Abandoned calls count as wrong");
+    const many = html(createElement(AevumView, { record: { status: "running", running: 4 }, wallet: WALLET }));
+    expect(many).toContain("4 calls locked, not graded yet");
+    expect(many).not.toContain("No Aevum record found");
   });
   test("links to the wallet's Aevum page in a new tab with rel=noopener noreferrer", () => {
     const h = html(createElement(AevumView, { record: rec(), wallet: WALLET.toLowerCase() }));
@@ -191,7 +222,7 @@ describe("the assistant's page context", () => {
     chain: { chainId: 84532, name: "Base Sepolia", isTestnet: true }, agentId: 7n, name: "Sentinel\u0000\u0007 <script>", owner: WALLET, payout: WALLET, active: true, registeredAt: 1_798_000_000,
     score: { kind: "baseline", score: 400n } as const, work,
     concentration: raterConcentration(work.rows.filter((r) => r.bucket === "verified").map((r) => r.row.funder)),
-    aevum: { status: "record", counted: 3, correct: 2, wrong: 1, abandoned: 0, minCalls: 5, tooFew: true, hitRate: null } as AevumRecord,
+    aevum: { status: "record", counted: 3, correct: 2, wrong: 1, abandoned: 0, minCalls: 5, tooFew: true, hitRatePct: null } as AevumRecord,
     payoutMatchesOwner: true, endpointHost: "agent.example.com", blockNumber: 123n,
   });
 
@@ -203,7 +234,7 @@ describe("the assistant's page context", () => {
     expect(c.work.countedJobs).toBe(3);
     expect(c.work.uniqueClients).toBe(2);
     expect(c.clientConcentration).toMatchObject({ uniqueClients: 2, countedStreams: 3, level: "high" });
-    expect(c.aevum).toEqual({ state: "record", right: 2, wrong: 1, abandoned: 0, tooFewCallsToJudge: true });
+    expect(c.aevum).toEqual({ state: "record", right: 2, wrong: 1, abandoned: 0, tooFewCallsToJudge: true, note: "abandoned calls count as wrong" });
     expect(c.health).toEqual({ payoutMatchesOwner: true, publicEndpointHost: "agent.example.com" });
     expect(c.agent.name).not.toMatch(/[\u0000-\u001f]/);
   });
@@ -211,6 +242,7 @@ describe("the assistant's page context", () => {
     expect((buildPassportContext({ ...input(), aevum: undefined }) as unknown as Ctx).aevum).toEqual({ state: "unavailable" });
     expect((buildPassportContext({ ...input(), aevum: { status: "error" } }) as unknown as Ctx).aevum).toEqual({ state: "unavailable" });
     expect((buildPassportContext({ ...input(), aevum: { status: "none" } }) as unknown as Ctx).aevum).toEqual({ state: "no record" });
+    expect((buildPassportContext({ ...input(), aevum: { status: "running", running: 2 } }) as unknown as Ctx).aevum).toEqual({ state: "calls locked, not graded yet", lockedCalls: 2 });
   });
   test("it fits the server's limits and survives its sanitiser unchanged (nothing is silently dropped)", () => {
     const c = buildPassportContext(input());
