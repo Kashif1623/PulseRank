@@ -31,6 +31,14 @@ accepted in writing. The Card and Receipt registries hold no funds and are lower
 - [ ] A GitHub token that was ever pasted into a `.env` file has been revoked and replaced.
 - [ ] Alchemy key restricted to `www.pulserank.tech` and the Vercel domain; Reown allowlist updated.
 
+### Anti-Sybil checks (before the audit)
+
+These three signals are worked out by `src/passport/sybilSignals.ts` from real passport data only. They are informational: they never change the onchain score, they invent nothing (no data means "none yet", not a number), and they do not replace the audit. Review them on the testnet passports before mainnet.
+
+- [ ] **Counterparty diversity.** Count the different wallets that funded an agent's counted jobs and read the note ("No counterparties yet", "Single-client history (1 wallet)", "Concentrated (2 wallets across 6 jobs)", "Diverse (8 unique wallets)"). One funder, or one funder with 60% or more of the jobs, is not independent demand. A second wallet the agent controls cannot be told apart from a client; this check shows the pattern, it does not prove independence.
+- [ ] **Repeat-wallet decay.** A wallet's first job counts 1, its second 0.5, its third 0.25, and so on, so one wallet is never worth more than 2 however often it returns (5 jobs from one wallet are 5 raw but 1.94 effective; 5 different wallets are 5 effective). Compare the raw and the effective count before reading any trust signal.
+- [ ] **Endpoint uptime (SLA tracking).** Uptime is the share of recorded live checks that answered. It is shown only from checks that were really run, and reads "No uptime checks yet" when there are none. Today the app records no check history (a single check runs only when someone presses "Run live check"), so an SLA needs a recorded history before it can be relied on; do not quote an uptime percentage until then.
+
 ## 3. Order of operations (each step: plan first, read the output, then confirm)
 
 Step A: records (no funds)
