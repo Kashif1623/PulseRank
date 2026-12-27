@@ -88,14 +88,16 @@ export function ConcentrationCard({ c }: { c: Concentration }) {
 
 // ── health check ─────────────────────────────────────────────────────────────────────────────────────────────
 
-export function HealthCard({ owner, payout, profile }: { owner: string; payout: string; profile: AgentProfile | undefined }) {
+export function HealthCard({ owner, payout, profile, onChecked }: { owner: string; payout: string; profile: AgentProfile | undefined; onChecked?: (r: LiveCheck) => void }) {
   const w = walletHealth(owner, payout);
   const endpoint = profile && profile.status === "ok" ? pickHealthEndpoint(profile.data.endpoints) : null;
   const [result, setResult] = useState<LiveCheck | "running" | null>(null);
   const run = async () => {
     if (!endpoint || result === "running") return;
     setResult("running");
-    setResult(await runLiveCheck(endpoint.url));
+    const r = await runLiveCheck(endpoint.url);
+    setResult(r);
+    onChecked?.(r);
   };
   let host = "";
   try { host = endpoint ? new URL(endpoint.url).host : ""; } catch { host = ""; }

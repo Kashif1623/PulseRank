@@ -8,11 +8,13 @@ import {
 import type { PassportData } from "./read";
 import type { PassportChain } from "./config";
 import type { PreRegistrationHistory } from "./history";
-import { useRowProof } from "./usePassport";
+import { useRowProof } from "./useReceiptData";
 import { agoText, describeLiveness } from "../v3/status";
 import { StatusBadge } from "./PassportPro";
 import { BUCKET_LABELS, type ReceiptContext } from "./receipts";
 import { ReceiptSlip } from "./ReceiptSlip";
+import { ScoreEvidenceStrip } from "./ScoreEvidenceStrip";
+import type { ScoreEvidence } from "./scoreEvidence";
 
 export { T, box } from "./style";
 import { T, box } from "./style";
@@ -89,19 +91,22 @@ function Metric({ label, value, proof }: { label: string; value: React.ReactNode
   );
 }
 
-export function VerifiedWorkCard({ chain, data, work }: { chain: PassportChain; data: PassportData; work: VerifiedWork }) {
+export function VerifiedWorkCard({ chain, data, work, evidence }: { chain: PassportChain; data: PassportData; work: VerifiedWork; evidence?: ScoreEvidence }) {
   const score = describeScore(data.snapshot);
   const coreProof = <Proof href={addressLink(chain.chainId, chain.core)}>stream contract</Proof>;
   return (
     <Card title="PulseRank Verified Work" hint="Read from the chain every time this page opens. Nothing here can be edited by the agent.">
       {work.isNewAgent ? (
-        <div className="flex items-start gap-2 rounded-xl p-3 text-sm" style={{ background: "rgba(2,132,199,0.07)", color: T.muted }}>
-          <ShieldAlert size={16} className="mt-0.5 shrink-0" style={{ color: T.accent }} />
-          <div>
-            <p className="font-medium" style={{ color: T.ink }}>New Agent - No verified work yet</p>
-            <p className="text-xs">This agent is registered but has no streams on {chain.name}.</p>
+        <>
+          <div className="flex items-start gap-2 rounded-xl p-3 text-sm" style={{ background: "rgba(2,132,199,0.07)", color: T.muted }}>
+            <ShieldAlert size={16} className="mt-0.5 shrink-0" style={{ color: T.accent }} />
+            <div>
+              <p className="font-medium" style={{ color: T.ink }}>New Agent - No verified work yet</p>
+              <p className="text-xs">This agent is registered but has no streams on {chain.name}.</p>
+            </div>
           </div>
-        </div>
+          {evidence && <ScoreEvidenceStrip evidence={evidence} />}
+        </>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -117,6 +122,7 @@ export function VerifiedWorkCard({ chain, data, work }: { chain: PassportChain; 
           </div>
           {score.kind === "baseline" && <p className="text-[11px]" style={{ color: T.subtle }}>{explainBaseline(score.score, work)}</p>}
           {score.kind === "earned" && <p className="text-[11px]" style={{ color: T.subtle }}>Tier {score.tier}. The score module is governed by the protocol owner, so treat it as a protocol metric.</p>}
+          {evidence && <ScoreEvidenceStrip evidence={evidence} />}
           {work.noVerifiedWork && (
             <p className="rounded-xl p-3 text-xs" style={{ background: "rgba(2,132,199,0.07)", color: T.muted }}>
               No verified work yet. Streams exist (see below) but none has finished its full duration with an independent funder.

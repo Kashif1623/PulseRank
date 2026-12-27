@@ -21,7 +21,8 @@ export function SlipModal({ title, fileKind, fileId, shareText, shareUrl, onClos
     window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+    document.body.classList.add("slip-open");
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; document.body.classList.remove("slip-open"); };
   }, [onClose]);
 
   const png = async () => {

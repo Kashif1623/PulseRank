@@ -15,6 +15,8 @@ const OUTCOME: Record<number, string> = { 0: "Proposed", 1: "Active", 2: "Paused
 export interface ReceiptContext {
   chainId: number; chainName: string; isTestnet: boolean;
   agentId: bigint; agentName: string; owner: string; core: string; passportUrl: string;
+  /** The agent's Score Evidence when the slip was made, so a printed receipt is not read without its sample size. */
+  evidence?: { sample: string; disputes: string; responseTime: string; recency: string };
 }
 export interface ReceiptTimes { proposedAt?: number; settledAt?: number }
 export interface ReceiptLine { label: string; value: string; href?: string }
@@ -48,6 +50,12 @@ export function buildReceipt(c: ClassifiedRow, proof: RowProof | undefined, ctx:
     { label: "Outcome", value: OUTCOME[r.status] ?? `Status ${r.status}` },
     { label: "Counted on the passport as", value: BUCKET_LABELS[c.bucket] },
   ];
+  if (ctx.evidence) {
+    lines.push({ label: "Agent record when printed", value: ctx.evidence.sample });
+    lines.push({ label: "Disputes and outcomes", value: ctx.evidence.disputes });
+    lines.push({ label: "Response time", value: ctx.evidence.responseTime });
+    lines.push({ label: "Last activity", value: ctx.evidence.recency });
+  }
   if (settled) {
     lines.push({ label: "Credited to the agent", value: usdc(r.agentEarnedNow) });
     const dust = roundingDust(r);

@@ -4,6 +4,8 @@ import type { Concentration } from "./concentration";
 import type { AevumRecord } from "./aevum";
 import type { VerifiedWork, ScoreState } from "./compute";
 import { formatUsdcAmount } from "./compute";
+import { evidenceView } from "./evidenceDisplay";
+import type { ScoreEvidence } from "./scoreEvidence";
 
 export interface PassportContextInput {
   chain: { chainId: number; name: string; isTestnet: boolean };
@@ -20,9 +22,29 @@ export interface PassportContextInput {
   payoutMatchesOwner: boolean;
   endpointHost: string | null;
   blockNumber: bigint;
+  /** The Score Evidence shown beside the score, so the assistant quotes the same facts. */
+  evidence?: ScoreEvidence;
 }
 
 const clean = (s: string, max = 80): string => s.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, max);
+
+function evidenceBlock(e: ScoreEvidence): Record<string, unknown> {
+  const v = evidenceView(e);
+  const d = e.disputes;
+  return {
+    sampleSize: v.sample,
+    completedJobs: e.completedJobs,
+    jobCountIsMinimum: e.partial,
+    completedButNotCounted: e.completedNotCounted,
+    disputes: {
+      tracked: d.tracked, total: d.total, won: d.won, lost: d.lost,
+      endedEarly: d.endedEarly, cancelledProposals: d.cancelledProposals, failedStreams: d.failedStreams, summary: clean(d.label, 200),
+    },
+    responseTime: v.responseTime, responseTimeMs: e.responseTimeMs,
+    recency: clean(v.recency, 80), lastActiveUnix: e.lastActiveAt, lastActiveSource: e.lastActiveSource,
+    note: "Evidence describes the score; it does not change it. A small sample means the score is provisional.",
+  };
+}
 
 export function buildPassportContext(i: PassportContextInput): Record<string, unknown> {
   const b = i.work.buckets;
@@ -53,6 +75,7 @@ export function buildPassportContext(i: PassportContextInput): Record<string, un
       : i.aevum.status === "none" ? { state: "no record" }
       : i.aevum.status === "running" ? { state: "calls locked, not graded yet", lockedCalls: i.aevum.running }
       : { state: "record", right: i.aevum.correct, wrong: i.aevum.wrong, abandoned: i.aevum.abandoned, tooFewCallsToJudge: i.aevum.tooFew, note: "abandoned calls count as wrong" },
+    scoreEvidence: i.evidence ? evidenceBlock(i.evidence) : undefined,
     health: { payoutMatchesOwner: i.payoutMatchesOwner, publicEndpointHost: i.endpointHost ? clean(i.endpointHost, 80) : null },
   };
 }

@@ -4,7 +4,8 @@ import { PASSPORT_CHAINS, PASSPORT_PENDING_CHAINS, passportChain } from "./confi
 import { computeVerifiedWork, describeScore } from "./compute";
 import { raterConcentration } from "./concentration";
 import { buildPassportContext } from "./assistantContext";
-import { pickHealthEndpoint, sameWallet } from "./health";
+import { pickHealthEndpoint, sameWallet, type LiveCheck } from "./health";
+import { computeScoreEvidence } from "./scoreEvidence";
 import { isTestAgent } from "./testAgents";
 import { AevumCard, ConcentrationCard, HealthCard, useAevumRecord } from "./PassportExtras";
 import { setViewContext } from "../ai/viewContext";
@@ -26,7 +27,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </a>
         <h1 className="text-lg font-semibold" style={{ color: T.ink }}>Agent Passport</h1>
         {children}
-        <AiWidget />
+        <div className="no-print"><AiWidget /></div>
         <footer className="pt-2 text-center">
           <a href="https://studio.arc.io" target="_blank" rel="noopener noreferrer" className="text-xs" style={{ color: T.subtle }}>Built with Arc Studio</a>
         </footer>
@@ -54,6 +55,12 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   // "Now" for relative times is read once when the page opens, so rendering stays pure.
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
   const work = useMemo(() => (data ? computeVerifiedWork(data.rows) : null), [data]);
+  // Set only when the person presses "Run live check"; until then response time reads "Not checked".
+  const [healthCheck, setHealthCheck] = useState<LiveCheck | null>(null);
+  const evidence = useMemo(
+    () => (data ? computeScoreEvidence({ snapshot: data.snapshot, rows: data.rows, complete: data.complete, liveness: data.liveness, healthCheck, now: nowSec }) : null),
+    [data, healthCheck, nowSec],
+  );
   const aevum = useAevumRecord(data?.snapshot.owner);
   const testAgent = !!data && isTestAgent({ name: agentName(data.snapshot.name), profileURI: data.snapshot.profileURI });
   const concentration = useMemo(
@@ -74,9 +81,10 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
       owner: data.snapshot.owner, payout: data.snapshot.payout, active: data.snapshot.active, registeredAt: Number(data.snapshot.registeredAt),
       score: describeScore(data.snapshot), work, concentration, aevum: aevumData,
       payoutMatchesOwner: sameWallet(data.snapshot.owner, data.snapshot.payout), endpointHost: host, blockNumber: data.blockNumber,
+      evidence: evidence ?? undefined,
     }));
     return () => setViewContext(null);
-  }, [chain, data, work, concentration, aevumData, profileData, agentId, testAgent]);
+  }, [chain, data, work, concentration, aevumData, profileData, agentId, testAgent, evidence]);
 
   if (!chain) {
     const pending = PASSPORT_PENDING_CHAINS.find((c) => c.chainId === chainId);
@@ -117,12 +125,12 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
         <PassportQr url={url} label={`${agentName(data.snapshot.name)}-${chain.chainId}-${agentId.toString()}`} />
         <p className="mt-2 text-center text-[11px]" style={{ color: T.subtle }}>Scan to open this live passport. The code holds only the link.</p>
       </div>
-      <VerifiedWorkCard chain={chain} data={data} work={work} />
+      <VerifiedWorkCard chain={chain} data={data} work={work} evidence={evidence ?? undefined} />
       <ConcentrationCard c={concentration} />
       <ExcludedCard work={work} />
-      <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data)} readAtBlock={data.blockNumber} />
+      <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data, evidence ?? undefined)} readAtBlock={data.blockNumber} />
       <RegistryCard chain={chain} snapshot={data.snapshot} query={registry} />
-      <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} />
+      <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} onChecked={setHealthCheck} />
       <AevumCard wallet={data.snapshot.owner} />
       <SharePanel chain={chain} data={data} rows={work.rows} />
       <PreRegCard loading={hist.isLoading} history={hist.data} />

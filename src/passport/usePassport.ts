@@ -3,8 +3,6 @@ import { parseAbi } from "viem";
 import { AgentNotFoundError, loadPassport, type PassportData, type ReadClient } from "./read";
 import { readClient, type PassportChain } from "./config";
 import { fetchPreRegistrationHistory, type PreRegistrationHistory } from "./history";
-import { fetchRowProof, type RowProof, type RpcLike } from "./proofs";
-import type { PassportRow } from "./compute";
 import { fetchRegistryHistory, type RegistryHistory } from "./registryHistory";
 import { loadAgentProfile, type AgentProfile } from "./metadataFetch";
 
@@ -34,23 +32,6 @@ export function usePreRegistration(chainId: number | undefined, owner: string | 
   });
 }
 
-/** Transaction hashes for one row. Loaded only when the reader opens the row. */
-export function useRowProof(chain: PassportChain, row: PassportRow, enabled: boolean) {
-  return useQuery<RowProof, Error>({
-    queryKey: ["passport-proof", chain.chainId, row.streamId.toString(), row.status],
-    enabled,
-    staleTime: Infinity,
-    retry: 1,
-    queryFn: () => {
-      const client = readClient(chain.chainId);
-      const rpc: RpcLike = { request: (a) => client.request(a as never) };
-      return fetchRowProof({
-        rpc, core: chain.core, tags: chain.workTags, streamId: row.streamId, status: row.status,
-        proposedBlock: row.proposedBlock, settledBlock: row.settledBlock, taggedBlock: row.taggedBlock,
-      });
-    },
-  });
-}
 
 /** The registry's own events for one agent: status changes, payout wallet changes, linked IDs. */
 export function useRegistryHistory(chain: PassportChain | undefined, agentId: bigint) {
@@ -84,22 +65,3 @@ export function useAgentProfile(chain: PassportChain | undefined, agentId: bigin
   });
 }
 
-/** Block times (unix seconds) for the receipt slip. Keys are block numbers as text. */
-export function useBlockTimes(chain: PassportChain, blocks: bigint[], enabled: boolean) {
-  const key = blocks.filter((b) => b > 0n).map((b) => b.toString()).join(",");
-  return useQuery<Record<string, number>, Error>({
-    queryKey: ["passport-block-times", chain.chainId, key],
-    enabled: enabled && key !== "",
-    staleTime: Infinity,
-    retry: 1,
-    queryFn: async () => {
-      const client = readClient(chain.chainId);
-      const out: Record<string, number> = {};
-      for (const b of key.split(",")) {
-        const blk = await client.getBlock({ blockNumber: BigInt(b) });
-        out[b] = Number(blk.timestamp);
-      }
-      return out;
-    },
-  });
-}

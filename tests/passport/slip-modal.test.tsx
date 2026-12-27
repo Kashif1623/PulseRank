@@ -10,7 +10,7 @@ const HASH_B = "0x" + "b".repeat(64);
 const HASH_C = "0x" + "c".repeat(64);
 import { installHtmlToImageMock, pngCalls } from "../helpers/html-to-image-mock";
 installHtmlToImageMock();
-mock.module("../../src/passport/usePassport", () => ({
+mock.module("../../src/passport/useReceiptData", () => ({
   useRowProof: () => ({ isLoading: false, data: { proposedTx: HASH_A, settledTx: HASH_B, settledEvent: "StreamCompleted", taggedTx: HASH_C } }),
   useBlockTimes: () => ({ isLoading: false, data: { "100": 1_799_999_990, "120": 1_800_000_061 } }),
 }));
@@ -69,9 +69,11 @@ describe("receipt slip window", () => {
     expect(p.className).toContain("overflow-y-auto");            // long slips scroll
     expect(p.getAttribute("role")).toBe("dialog");
     expect(document.body.style.overflow).toBe("hidden");         // the page behind does not scroll
+    expect(document.body.classList.contains("slip-open")).toBe(true);   // print rules hide the page only while a slip is open
     act(() => root.unmount());
     expect(portal()).toBeNull();
     expect(document.body.style.overflow).toBe("");               // and is released again
+    expect(document.body.classList.contains("slip-open")).toBe(false);  // and the page prints normally again
   });
 
   test("it shows the readable label, rounding dust, both transactions with blocks, and the three actions", async () => {
@@ -110,7 +112,7 @@ describe("receipt slip window", () => {
     expect(printed).toBe(1);
     const css = await Bun.file("src/index.css").text();
     const print = css.slice(css.indexOf("@media print"));
-    expect(print).toContain("body > *:not(.receipt-portal) { display: none !important; }");
+    expect(print).toContain("body.slip-open > *:not(.receipt-portal) { display: none !important; }");
     expect(print).toContain(".no-print { display: none !important; }");
     expect(portal()!.querySelector(".no-print")).not.toBeNull();     // the buttons are hidden when printing
     act(() => root.unmount());

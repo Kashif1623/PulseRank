@@ -9,13 +9,17 @@ import { fetchRowProof, type RowProof, type RpcLike } from "./proofs";
 import { badgeSnippets, heartbeatsCsv, mapLimit, streamsCsv, type ReceiptContext } from "./receipts";
 import { passportUrl } from "./proofLinks";
 import type { PassportData } from "./read";
+import { evidenceView } from "./evidenceDisplay";
+import type { ScoreEvidence } from "./scoreEvidence";
 import { agentName } from "./PassportSections";
 
-export function receiptContext(chain: PassportChain, data: PassportData): ReceiptContext {
+export function receiptContext(chain: PassportChain, data: PassportData, evidence?: ScoreEvidence): ReceiptContext {
   const s = data.snapshot;
+  const v = evidence ? evidenceView(evidence) : null;
   return {
     chainId: chain.chainId, chainName: chain.name, isTestnet: chain.isTestnet, agentId: s.agentId, agentName: agentName(s.name),
     owner: s.owner, core: chain.core, passportUrl: passportUrl(chain.chainId, s.agentId),
+    evidence: v ? { sample: v.sample, disputes: v.disputes, responseTime: v.responseTime, recency: v.recency } : undefined,
   };
 }
 

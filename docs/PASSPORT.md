@@ -117,3 +117,14 @@ FUNDER_PRIVATE_KEY=… DEMO_AGENT_PRIVATE_KEY=… KEEPER_PRIVATE_KEY=… \
 ```
 
 Use three different throwaway wallets (never a mainnet key; the script refuses any chain that is not a known testnet). The registry accepts names with `a-z`, `0-9`, `.`, `_` and `-` (3 to 31 characters), so the readable name lives in the profile file. `--agent-id` resumes with an agent you already registered, and `--cancel-stuck` cancels this funder's own waiting proposals for that agent (an interrupted run can leave them holding USDC) and claims the refund before it starts.
+
+## Score evidence (next to the score)
+
+Right under the reputation score the passport shows a small "Score evidence" strip, so a score is never read without its sample size:
+
+- **Sample size:** "No completed jobs yet", "Early sample · 2 jobs" (1 to 4 jobs) or "Established · 12 jobs" (5 or more). A job is a stream the passport counts as work, the same number as "Completed jobs". A small sample carries a one-line warning.
+- **Disputes and outcomes:** what the score module recorded ("No disputes recorded", or "N disputes: X won, Y lost"), plus, listed beside it and never added to it, streams that ended by a reclaim or timeout, proposals cancelled before starting, and failed streams. A contract with no dispute counters says "Not tracked on this contract".
+- **Response time:** "Not checked" until someone presses "Run live check" in the Health check card; then the measured milliseconds, or "Unreachable / CORS blocked". It is never estimated.
+- **Recency:** "Last active 2h ago" from the newest real heartbeat, stream start or settlement; an agent that only registered reads "Registered 3h ago, no streams yet"; none at all reads "No onchain activity yet".
+
+The same four facts go to the AI assistant as page context, and they are printed on each stream's receipt slip. The page itself can be printed (the strip never splits across pages); the slip's "Save PDF" prints only the slip. The numbers come from `src/passport/scoreEvidence.ts`, which reads no network and no clock.

@@ -5,7 +5,7 @@ import type { ClassifiedRow } from "./compute";
 import type { PassportChain } from "./config";
 import { buildReceipt, type ReceiptContext } from "./receipts";
 import { SlipModal } from "./SlipModal";
-import { useBlockTimes, useRowProof } from "./usePassport";
+import { useBlockTimes, useRowProof } from "./useReceiptData";
 import { txLink } from "./proofLinks";
 
 /**

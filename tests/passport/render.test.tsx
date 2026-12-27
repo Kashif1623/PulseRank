@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 // not used until a reader opens a row, so a stub keeps this a pure render test.
 let proofData: unknown = {};
 let blockTimes: Record<string, number> | undefined;
-mock.module("../../src/passport/usePassport", () => ({
+mock.module("../../src/passport/useReceiptData", () => ({
   useRowProof: () => ({ isLoading: false, isError: false, data: proofData }),
   useBlockTimes: () => ({ isLoading: false, isError: false, data: blockTimes }),
 }));

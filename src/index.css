@@ -100,9 +100,12 @@ html { -webkit-text-size-adjust: 100%; }
   }
 }
 
-/* Receipt slips (stream and swap): "Save PDF" prints only the slip, on a plain white page. */
+/* Receipt slips (stream and swap): "Save PDF" prints only the slip, on a plain white page.
+   The rest of the page is hidden only while a slip is open (the slip adds body.slip-open), so printing the passport page itself still works. */
 @media print {
-  body > *:not(.receipt-portal) { display: none !important; }
+  body.slip-open > *:not(.receipt-portal) { display: none !important; }
+  body { background: #fff !important; }
+  .print-avoid-break { break-inside: avoid; page-break-inside: avoid; }
   .receipt-portal, .receipt-portal > div, .receipt-portal > div > div { position: static !important; display: block !important; overflow: visible !important; background: #fff !important; padding: 0 !important; margin: 0 !important; max-width: none !important; min-height: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
   .receipt-print { padding: 0 !important; }
   .no-print { display: none !important; }
