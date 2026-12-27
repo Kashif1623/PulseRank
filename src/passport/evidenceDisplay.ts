@@ -1,5 +1,6 @@
 // How the passport words its Score Evidence on screen. Pure text; the numbers all come from computeScoreEvidence.
 import { EARLY_SAMPLE_MAX, type ScoreEvidence } from "./scoreEvidence";
+import type { SybilSignals } from "./sybilSignals";
 
 export type SampleTone = "none" | "early" | "established";
 export type DisputeTone = "clear" | "note" | "unknown";
@@ -35,5 +36,37 @@ export function evidenceView(e: ScoreEvidence): EvidenceView {
     responseTime: e.responseTimeLabel,
     recency: e.recencyLabel.replace(/^Active /, "Last active "),
     partialNote: e.partial ? "Only the newest streams were read, so the job count is a minimum." : null,
+  };
+}
+
+// ── Trust & reliability signals (from sybilSignals.ts) ──
+
+export interface SignalsView {
+  /** e.g. "Single-client history (1 wallet)", "Diverse (8 unique wallets)", "No counterparties yet" */
+  counterparties: string;
+  /** e.g. "3 distinct funder wallets"; null when there are none */
+  counterpartyNote: string | null;
+  /** e.g. "5 raw · 1.94 weighted"; null when there are no jobs, so nothing is shown that could look like a record */
+  decay: string | null;
+  decayNote: string | null;
+  uptime: string;
+  uptimeNote: string;
+}
+
+export function signalsView(s: SybilSignals): SignalsView {
+  const { rawCount, effectiveWeightedCount } = s.repeatRaterDecay;
+  const n = s.uniqueCounterparties;
+  return {
+    counterparties: s.concentrationNote,
+    counterpartyNote: n > 0 ? `${n} distinct funder ${n === 1 ? "wallet" : "wallets"}` : null,
+    decay: rawCount > 0 ? `${rawCount} raw · ${effectiveWeightedCount} weighted` : null,
+    decayNote: rawCount === 0 ? null
+      : effectiveWeightedCount < rawCount
+        ? "Repeat wallets count less each time (1st job 1, 2nd 0.5, 3rd 0.25), so one wallet cannot inflate the record."
+        : "No repeat wallets, so nothing is discounted.",
+    uptime: s.endpointUptime.label,
+    uptimeNote: s.endpointUptime.checks === 0
+      ? 'No checks yet. Press "Run live check" in the Health check card; this page keeps no history between visits.'
+      : "From the checks you ran in this visit only.",
   };
 }

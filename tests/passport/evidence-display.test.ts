@@ -143,7 +143,93 @@ describe("printing", () => {
   });
   test("the strip sits under the score, on both the new-agent and the established layout", () => {
     const src = readFileSync("src/passport/PassportSections.tsx", "utf8");
-    expect(src.match(/<ScoreEvidenceStrip evidence=\{evidence\} \/>/g)?.length).toBe(2);
+    expect(src.match(/<ScoreEvidenceStrip evidence=\{evidence\} signals=\{signals\} \/>/g)?.length).toBe(2);
     expect(src.indexOf('label="Reputation score"')).toBeLessThan(src.lastIndexOf("<ScoreEvidenceStrip"));
+  });
+});
+
+// ───────────── trust & reliability signals: wording, assistant context, prompt ─────────────
+import { signalsView } from "../../src/passport/evidenceDisplay";
+import { computeSybilSignals } from "../../src/passport/sybilSignals";
+
+describe("how the signals are worded", () => {
+  const wal = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+  const rowsFrom = (funders: string[]): PassportRow[] => funders.map((f) => row({ funder: f }));
+  test("no jobs: a plain 'none yet' for each, and no record breakdown to misread", () => {
+    const v = signalsView(computeSybilSignals({ rows: [] }));
+    expect(v.counterparties).toBe("No counterparties yet");
+    expect(v.counterpartyNote).toBeNull();
+    expect(v.decay).toBeNull();
+    expect(v.decayNote).toBeNull();
+    expect(v.uptime).toBe("No uptime checks yet");
+    expect(v.uptimeNote).toContain("this page keeps no history between visits");
+  });
+  test("one wallet with 5 jobs: 5 raw, 1.94 weighted, with the reason", () => {
+    const v = signalsView(computeSybilSignals({ rows: rowsFrom(Array(5).fill(wal(1))) }));
+    expect(v.counterparties).toBe("Single-client history (1 wallet)");
+    expect(v.counterpartyNote).toBe("1 distinct funder wallet");
+    expect(v.decay).toBe("5 raw · 1.94 weighted");
+    expect(v.decayNote).toContain("Repeat wallets count less each time");
+  });
+  test("five different wallets: nothing discounted, and it says so", () => {
+    const v = signalsView(computeSybilSignals({ rows: rowsFrom([1, 2, 3, 4, 5].map(wal)) }));
+    expect(v.counterparties).toBe("Diverse (5 unique wallets)");
+    expect(v.counterpartyNote).toBe("5 distinct funder wallets");
+    expect(v.decay).toBe("5 raw · 5 weighted");
+    expect(v.decayNote).toBe("No repeat wallets, so nothing is discounted.");
+  });
+  test("uptime: honest when unchecked, the real share once checks exist", () => {
+    const some = signalsView(computeSybilSignals({ rows: [], healthChecks: [{ state: "reachable" }, { state: "unreachable" }, { state: "reachable" }] }));
+    expect(some.uptime).toBe("66.7% uptime (2 of 3 checks)");
+    expect(some.uptimeNote).toBe("From the checks you ran in this visit only.");
+  });
+});
+
+describe("the assistant is told the signals", () => {
+  const wal = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+  const ctxFor = (rows: PassportRow[], healthChecks: { state: "reachable" | "unreachable" }[] = []) => {
+    const work = computeVerifiedWork(rows);
+    return buildPassportContext({
+      chain: { chainId: 84532, name: "Base Sepolia", isTestnet: true }, agentId: 3n, name: "demo", owner: "0xabc", payout: "0xabc", active: true, registeredAt: NOW - 30 * D,
+      score: { kind: "baseline", score: 400n }, work, concentration: raterConcentration([]), aevum: undefined, payoutMatchesOwner: true, endpointHost: null, blockNumber: 100n,
+      signals: computeSybilSignals({ rows, healthChecks }),
+    }) as { trustSignals?: { counterpartyDiversity: Record<string, unknown>; repeatWalletWeighting: Record<string, unknown>; endpointUptime: Record<string, unknown>; note: string } };
+  };
+  test("a single-wallet repeat agent: the diversity, the weighted count and 'no checks' are all stated", () => {
+    const t = ctxFor(Array.from({ length: 5 }, () => row()))
+      .trustSignals!;
+    expect(t.counterpartyDiversity).toMatchObject({ uniqueWallets: 1, summary: "Single-client history (1 wallet)", level: "single" });
+    expect(t.repeatWalletWeighting).toMatchObject({ rawJobs: 5, weightedJobs: 1.94 });
+    expect(t.endpointUptime).toMatchObject({ checks: 0, uptimePct: null, summary: "No uptime checks yet" });
+    expect(String(t.endpointUptime.scope)).toContain("none is known");
+    expect(t.note).toContain("cannot be detected");
+  });
+  test("with real checks, the observed uptime and how many checks it rests on", () => {
+    const t = ctxFor([row()], [{ state: "reachable" }, { state: "unreachable" }]).trustSignals!;
+    expect(t.endpointUptime).toMatchObject({ checks: 2, uptimePct: 50, summary: "50% uptime (1 of 2 checks)" });
+    expect(String(t.endpointUptime.scope)).toContain("only the live checks run in this browser visit");
+  });
+  test("diverse counterparties are reported as such", () => {
+    const rows = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => row({ funder: wal(n) }));
+    const t = ctxFor(rows).trustSignals!;
+    expect(t.counterpartyDiversity).toMatchObject({ uniqueWallets: 8, summary: "Diverse (8 unique wallets)", level: "diverse" });
+    expect(t.repeatWalletWeighting).toMatchObject({ rawJobs: 8, weightedJobs: 8 });
+  });
+  test("without signals the key is absent, and the server keeps every field when they are there", () => {
+    const none = buildPassportContext({
+      chain: { chainId: 84532, name: "Base Sepolia", isTestnet: true }, agentId: 3n, name: "demo", owner: "0xabc", payout: "0xabc", active: true, registeredAt: NOW - D,
+      score: { kind: "uninitialized" }, work: computeVerifiedWork([]), concentration: raterConcentration([]), aevum: undefined, payoutMatchesOwner: true, endpointHost: null, blockNumber: 1n,
+    });
+    expect("trustSignals" in JSON.parse(JSON.stringify(none))).toBe(false);
+    const full = JSON.parse(JSON.stringify(ctxFor(Array.from({ length: 12 }, () => row()), [{ state: "reachable" }])));
+    expect(sanitizeContext(full)).toEqual(full);
+  });
+  test("the system prompt tells the model to cite them and never to invent a check history", () => {
+    expect(SYSTEM_PROMPT).toContain("trustSignals");
+    expect(SYSTEM_PROMPT).toContain("counterparty diversity");
+    expect(SYSTEM_PROMPT).toContain("weighted count against the raw count");
+    expect(SYSTEM_PROMPT).toContain("observed uptime");
+    expect(SYSTEM_PROMPT).toContain("never invent a check history, an uptime percentage or a wallet count");
+    expect(SYSTEM_PROMPT).toContain("cannot be detected");
   });
 });

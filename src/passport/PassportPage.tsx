@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { PASSPORT_CHAINS, PASSPORT_PENDING_CHAINS, passportChain } from "./config";
 import { computeVerifiedWork, describeScore } from "./compute";
@@ -6,6 +6,7 @@ import { raterConcentration } from "./concentration";
 import { buildPassportContext } from "./assistantContext";
 import { pickHealthEndpoint, sameWallet, type LiveCheck } from "./health";
 import { computeScoreEvidence } from "./scoreEvidence";
+import { computeSybilSignals } from "./sybilSignals";
 import { isTestAgent } from "./testAgents";
 import { AevumCard, ConcentrationCard, HealthCard, useAevumRecord } from "./PassportExtras";
 import { setViewContext } from "../ai/viewContext";
@@ -55,12 +56,16 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   // "Now" for relative times is read once when the page opens, so rendering stays pure.
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
   const work = useMemo(() => (data ? computeVerifiedWork(data.rows) : null), [data]);
-  // Set only when the person presses "Run live check"; until then response time reads "Not checked".
-  const [healthCheck, setHealthCheck] = useState<LiveCheck | null>(null);
+  // Every "Run live check" the person pressed during this visit, oldest first. Nothing is stored or guessed: with none, response
+  // time reads "Not checked" and uptime reads "No uptime checks yet".
+  const [healthChecks, setHealthChecks] = useState<LiveCheck[]>([]);
+  const healthCheck = healthChecks.length > 0 ? healthChecks[healthChecks.length - 1] : null;
+  const addCheck = useCallback((r: LiveCheck) => setHealthChecks((prev) => [...prev, r]), []);
   const evidence = useMemo(
     () => (data ? computeScoreEvidence({ snapshot: data.snapshot, rows: data.rows, complete: data.complete, liveness: data.liveness, healthCheck, now: nowSec }) : null),
     [data, healthCheck, nowSec],
   );
+  const signals = useMemo(() => (data ? computeSybilSignals({ rows: data.rows, healthChecks }) : null), [data, healthChecks]);
   const aevum = useAevumRecord(data?.snapshot.owner);
   const testAgent = !!data && isTestAgent({ name: agentName(data.snapshot.name), profileURI: data.snapshot.profileURI });
   const concentration = useMemo(
@@ -81,10 +86,10 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
       owner: data.snapshot.owner, payout: data.snapshot.payout, active: data.snapshot.active, registeredAt: Number(data.snapshot.registeredAt),
       score: describeScore(data.snapshot), work, concentration, aevum: aevumData,
       payoutMatchesOwner: sameWallet(data.snapshot.owner, data.snapshot.payout), endpointHost: host, blockNumber: data.blockNumber,
-      evidence: evidence ?? undefined,
+      evidence: evidence ?? undefined, signals: signals ?? undefined,
     }));
     return () => setViewContext(null);
-  }, [chain, data, work, concentration, aevumData, profileData, agentId, testAgent, evidence]);
+  }, [chain, data, work, concentration, aevumData, profileData, agentId, testAgent, evidence, signals]);
 
   if (!chain) {
     const pending = PASSPORT_PENDING_CHAINS.find((c) => c.chainId === chainId);
@@ -125,12 +130,12 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
         <PassportQr url={url} label={`${agentName(data.snapshot.name)}-${chain.chainId}-${agentId.toString()}`} />
         <p className="mt-2 text-center text-[11px]" style={{ color: T.subtle }}>Scan to open this live passport. The code holds only the link.</p>
       </div>
-      <VerifiedWorkCard chain={chain} data={data} work={work} evidence={evidence ?? undefined} />
+      <VerifiedWorkCard chain={chain} data={data} work={work} evidence={evidence ?? undefined} signals={signals ?? undefined} />
       <ConcentrationCard c={concentration} />
       <ExcludedCard work={work} />
       <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data, evidence ?? undefined)} readAtBlock={data.blockNumber} />
       <RegistryCard chain={chain} snapshot={data.snapshot} query={registry} />
-      <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} onChecked={setHealthCheck} />
+      <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} onChecked={addCheck} />
       <AevumCard wallet={data.snapshot.owner} />
       <SharePanel chain={chain} data={data} rows={work.rows} />
       <PreRegCard loading={hist.isLoading} history={hist.data} />

@@ -128,3 +128,13 @@ Right under the reputation score the passport shows a small "Score evidence" str
 - **Recency:** "Last active 2h ago" from the newest real heartbeat, stream start or settlement; an agent that only registered reads "Registered 3h ago, no streams yet"; none at all reads "No onchain activity yet".
 
 The same four facts go to the AI assistant as page context, and they are printed on each stream's receipt slip. The page itself can be printed (the strip never splits across pages); the slip's "Save PDF" prints only the slip. The numbers come from `src/passport/scoreEvidence.ts`, which reads no network and no clock.
+
+### Trust and reliability signals
+
+Inside the Score evidence card, a smaller block adds three signals from `src/passport/sybilSignals.ts`:
+
+- **Counterparty diversity:** how many different wallets funded the counted jobs, in words ("No counterparties yet", "Single-client history (1 wallet)", "Concentrated (2 wallets across 6 jobs)", "Diverse (8 unique wallets)").
+- **Effective record:** raw jobs against weighted jobs, e.g. "5 raw · 1.94 weighted". A wallet's 1st job counts 1, its 2nd 0.5, its 3rd 0.25, so one wallet cannot inflate the record. It is hidden when there are no jobs.
+- **Endpoint uptime:** the share of "Run live check" results that answered. Only the checks run in the current visit are used, and the app keeps no check history between visits, so it reads "No uptime checks yet" until you press the button. A percentage is never estimated.
+
+They are informational: they never change the onchain score, and a second wallet the agent controls looks like a client and cannot be detected. The AI assistant receives the same three signals (`trustSignals`) and is told to cite them, and never to invent a check history, when asked whether a score could be gamed or how reliable an endpoint is.

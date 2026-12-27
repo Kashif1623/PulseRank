@@ -15,6 +15,7 @@ import { BUCKET_LABELS, type ReceiptContext } from "./receipts";
 import { ReceiptSlip } from "./ReceiptSlip";
 import { ScoreEvidenceStrip } from "./ScoreEvidenceStrip";
 import type { ScoreEvidence } from "./scoreEvidence";
+import type { SybilSignals } from "./sybilSignals";
 
 export { T, box } from "./style";
 import { T, box } from "./style";
@@ -91,7 +92,7 @@ function Metric({ label, value, proof }: { label: string; value: React.ReactNode
   );
 }
 
-export function VerifiedWorkCard({ chain, data, work, evidence }: { chain: PassportChain; data: PassportData; work: VerifiedWork; evidence?: ScoreEvidence }) {
+export function VerifiedWorkCard({ chain, data, work, evidence, signals }: { chain: PassportChain; data: PassportData; work: VerifiedWork; evidence?: ScoreEvidence; signals?: SybilSignals }) {
   const score = describeScore(data.snapshot);
   const coreProof = <Proof href={addressLink(chain.chainId, chain.core)}>stream contract</Proof>;
   return (
@@ -105,7 +106,7 @@ export function VerifiedWorkCard({ chain, data, work, evidence }: { chain: Passp
               <p className="text-xs">This agent is registered but has no streams on {chain.name}.</p>
             </div>
           </div>
-          {evidence && <ScoreEvidenceStrip evidence={evidence} />}
+          {evidence && <ScoreEvidenceStrip evidence={evidence} signals={signals} />}
         </>
       ) : (
         <>
@@ -122,7 +123,7 @@ export function VerifiedWorkCard({ chain, data, work, evidence }: { chain: Passp
           </div>
           {score.kind === "baseline" && <p className="text-[11px]" style={{ color: T.subtle }}>{explainBaseline(score.score, work)}</p>}
           {score.kind === "earned" && <p className="text-[11px]" style={{ color: T.subtle }}>Tier {score.tier}. The score module is governed by the protocol owner, so treat it as a protocol metric.</p>}
-          {evidence && <ScoreEvidenceStrip evidence={evidence} />}
+          {evidence && <ScoreEvidenceStrip evidence={evidence} signals={signals} />}
           {work.noVerifiedWork && (
             <p className="rounded-xl p-3 text-xs" style={{ background: "rgba(2,132,199,0.07)", color: T.muted }}>
               No verified work yet. Streams exist (see below) but none has finished its full duration with an independent funder.

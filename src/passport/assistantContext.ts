@@ -4,8 +4,9 @@ import type { Concentration } from "./concentration";
 import type { AevumRecord } from "./aevum";
 import type { VerifiedWork, ScoreState } from "./compute";
 import { formatUsdcAmount } from "./compute";
-import { evidenceView } from "./evidenceDisplay";
+import { evidenceView, signalsView } from "./evidenceDisplay";
 import type { ScoreEvidence } from "./scoreEvidence";
+import type { SybilSignals } from "./sybilSignals";
 
 export interface PassportContextInput {
   chain: { chainId: number; name: string; isTestnet: boolean };
@@ -24,6 +25,8 @@ export interface PassportContextInput {
   blockNumber: bigint;
   /** The Score Evidence shown beside the score, so the assistant quotes the same facts. */
   evidence?: ScoreEvidence;
+  /** Counterparty diversity, repeat-wallet weighting and uptime, so the assistant can answer "could this score be gamed?". */
+  signals?: SybilSignals;
 }
 
 const clean = (s: string, max = 80): string => s.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, max);
@@ -43,6 +46,23 @@ function evidenceBlock(e: ScoreEvidence): Record<string, unknown> {
     responseTime: v.responseTime, responseTimeMs: e.responseTimeMs,
     recency: clean(v.recency, 80), lastActiveUnix: e.lastActiveAt, lastActiveSource: e.lastActiveSource,
     note: "Evidence describes the score; it does not change it. A small sample means the score is provisional.",
+  };
+}
+
+function signalsBlock(s: SybilSignals): Record<string, unknown> {
+  const v = signalsView(s);
+  const u = s.endpointUptime;
+  return {
+    counterpartyDiversity: { uniqueWallets: s.uniqueCounterparties, summary: clean(s.concentrationNote, 120), level: s.diversity },
+    repeatWalletWeighting: {
+      rawJobs: s.repeatRaterDecay.rawCount, weightedJobs: s.repeatRaterDecay.effectiveWeightedCount,
+      rule: "a wallet's 1st job counts 1, 2nd 0.5, 3rd 0.25; no wallet is worth more than 2",
+    },
+    endpointUptime: {
+      checks: u.checks, uptimePct: u.uptimePct, summary: clean(u.label, 120),
+      scope: u.checks === 0 ? "no uptime checks have been run, so none is known" : "only the live checks run in this browser visit; the app keeps no earlier history",
+    },
+    note: "Informational; never changes the score. A second wallet the agent controls cannot be detected. " + clean(v.uptimeNote, 160),
   };
 }
 
@@ -76,6 +96,7 @@ export function buildPassportContext(i: PassportContextInput): Record<string, un
       : i.aevum.status === "running" ? { state: "calls locked, not graded yet", lockedCalls: i.aevum.running }
       : { state: "record", right: i.aevum.correct, wrong: i.aevum.wrong, abandoned: i.aevum.abandoned, tooFewCallsToJudge: i.aevum.tooFew, note: "abandoned calls count as wrong" },
     scoreEvidence: i.evidence ? evidenceBlock(i.evidence) : undefined,
+    trustSignals: i.signals ? signalsBlock(i.signals) : undefined,
     health: { payoutMatchesOwner: i.payoutMatchesOwner, publicEndpointHost: i.endpointHost ? clean(i.endpointHost, 80) : null },
   };
 }

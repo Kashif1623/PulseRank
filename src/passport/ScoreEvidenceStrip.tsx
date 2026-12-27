@@ -1,8 +1,9 @@
 // The Score Evidence strip: four facts shown right under the reputation score, so a score is never read without its sample size.
 // Plain text on a pale panel, no truncation and no hidden overflow, so it wraps cleanly on a phone and prints in full.
 import { T } from "./style";
-import { evidenceView, type DisputeTone, type SampleTone } from "./evidenceDisplay";
+import { evidenceView, signalsView, type DisputeTone, type SampleTone } from "./evidenceDisplay";
 import type { ScoreEvidence } from "./scoreEvidence";
+import type { SybilSignals } from "./sybilSignals";
 
 const SAMPLE_STYLE: Record<SampleTone, { bg: string; fg: string }> = {
   none: { bg: "rgba(100,116,139,0.14)", fg: "#475569" },
@@ -20,8 +21,19 @@ function Item({ caption, children, wide }: { caption: string; children: React.Re
   );
 }
 
-export function ScoreEvidenceStrip({ evidence }: { evidence: ScoreEvidence }) {
+function Row({ caption, value, note }: { caption: string; value: string; note: string | null }) {
+  return (
+    <div>
+      <dt className="text-[11px]" style={{ color: T.subtle }}>{caption}</dt>
+      <dd className="mt-0.5 text-xs font-medium break-words" style={{ color: T.ink }}>{value}</dd>
+      {note && <dd className="mt-0.5 text-[11px] break-words" style={{ color: T.muted }}>{note}</dd>}
+    </div>
+  );
+}
+
+export function ScoreEvidenceStrip({ evidence, signals }: { evidence: ScoreEvidence; signals?: SybilSignals }) {
   const v = evidenceView(evidence);
+  const sig = signals ? signalsView(signals) : null;
   const sty = SAMPLE_STYLE[v.sampleTone];
   return (
     <section aria-label="Score evidence" className="print-avoid-break mt-3 rounded-xl p-3" style={{ background: "rgba(2,132,199,0.05)", border: "1px solid rgba(2,132,199,0.12)" }}>
@@ -39,6 +51,17 @@ export function ScoreEvidenceStrip({ evidence }: { evidence: ScoreEvidence }) {
       {v.sampleNote && <p className="mt-2 text-[11px]" style={{ color: T.muted }}>{v.sampleNote}</p>}
       {v.partialNote && <p className="mt-1 text-[11px]" style={{ color: T.muted }}>{v.partialNote}</p>}
       <p className="mt-1 text-[11px]" style={{ color: T.subtle }}>Read from the chain. Response time appears only after you press "Run live check" below.</p>
+      {sig && (
+        <div aria-label="Trust and reliability signals" className="mt-3 border-t pt-3" style={{ borderColor: "rgba(2,132,199,0.14)" }}>
+          <h4 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: T.muted }}>Trust &amp; reliability signals</h4>
+          <dl className="mt-2 space-y-2.5">
+            <Row caption="Counterparty diversity" value={sig.counterparties} note={sig.counterpartyNote} />
+            {sig.decay && <Row caption="Effective record" value={sig.decay} note={sig.decayNote} />}
+            <Row caption="Endpoint uptime" value={sig.uptime} note={sig.uptimeNote} />
+          </dl>
+          <p className="mt-2 text-[11px]" style={{ color: T.subtle }}>Informational only: these signals never change the onchain score. A second wallet the agent controls looks like a client and cannot be detected.</p>
+        </div>
+      )}
     </section>
   );
 }
