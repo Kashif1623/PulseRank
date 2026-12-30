@@ -26,6 +26,7 @@ import { StreamAgainContext, durationToForm, type StreamPrefill } from "./Stream
 import { customAgentName } from "./agentLabels";
 import { useStreamRules, useOwnAgentProfile } from "./singleStream";
 import { useFundStream } from "./useFundStream";
+import { FunderVersionSwitch } from "./FunderVersionSwitch";
 import { PeachSwapPanel } from "./peach/PeachSwapPanel";
 import { PassportsList } from "./passport/PassportsList";
 import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
@@ -1426,7 +1427,7 @@ export default function App() {
         <StreamAgainContext.Provider value={handleStreamAgain}>
           <main className={`flex-1 px-4 pt-5 pb-28 sm:pb-5 mx-auto w-full ${tab === "leaderboard" ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"}`}>
             {tab === "leaderboard" && <LeaderboardHome setTab={setTab} />}
-            {tab === "funder"      && <FunderPanel key={prefill?.nonce ?? 0} prefill={prefill?.data} />}
+            {tab === "funder"      && <FunderVersionSwitch key={prefill?.nonce ?? 0} v2={<FunderPanel prefill={prefill?.data} />} />}
             {tab === "agent"       && <AgentPanel />}
             {tab === "card"        && <Suspense fallback={null}><AgentCardPanel /></Suspense>}
             {tab === "docs"        && <Suspense fallback={null}><DocsPanel /></Suspense>}

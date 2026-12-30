@@ -5,7 +5,7 @@
 
 import { http, fallback, createConfig, createStorage } from 'wagmi'
 import { mainnet } from 'wagmi/chains'
-import { arcTestnet } from 'viem/chains'
+import { arcTestnet, baseSepolia } from 'viem/chains'
 import { defineChain, type Transport } from 'viem'
 import { injected } from 'wagmi/connectors'
 import { getDefaultConfig } from 'connectkit'
@@ -44,6 +44,7 @@ export const arcMainnet = defineChain({
 
 // Pre-register chain RPC URLs so trace events show correct chain names immediately
 registerChain(arcTestnet.id, arcTestnet.rpcUrls.default.http[0])
+registerChain(baseSepolia.id, baseSepolia.rpcUrls.default.http[0])
 registerChain(arcMainnet.id, ARC_PUBLIC_RPC)
 if (ALCHEMY_ARC_URL) registerChain(arcMainnet.id, ALCHEMY_ARC_URL)
 if (ARC_FALLBACK_URL !== ARC_PUBLIC_RPC) registerChain(arcMainnet.id, ARC_FALLBACK_URL)
@@ -140,12 +141,14 @@ export const config = createConfig({
     appIcon:        `${APP_ORIGIN}/logo.svg`,
     walletConnectProjectId: WC_PROJECT_ID || 'pulserank', // 'pulserank' is only a placeholder: WalletConnect stays off without a real ID
 
-    chains: [arcMainnet, arcTestnet, mainnet],
+    // Base Sepolia is here only so a wallet can sign V3 test-network transactions (Funder > V3). Nothing on Arc Mainnet reads it.
+    chains: [arcMainnet, arcTestnet, mainnet, baseSepolia],
     // With a real project ID, ConnectKit's default wallet list is used (WalletConnect, Coinbase, browser wallets).
     ...(WC_PROJECT_ID ? {} : { connectors: [injected()] }),
     transports: {
       [arcMainnet.id]: arcMainnetTransport,
       [arcTestnet.id]: http(),
+      [baseSepolia.id]: http(),
       [mainnet.id]:    http(),
     },
   }),

@@ -17,6 +17,7 @@ export function installWagmiMock(): void {
     useReadContract: (a: { address?: string }) => ({ data: a?.address && a.address.toLowerCase() in wagmiState.balances ? wagmiState.balances[a.address.toLowerCase()] : wagmiState.balance }),
     useReadContracts: () => ({ data: wagmiState.contracts, isLoading: false }),
     usePublicClient: () => undefined,
+    useWriteContract: () => ({ writeContractAsync: async () => "0x" }),
     useSendTransaction: () => ({ sendTransactionAsync: async () => "0x" }),
   }));
 }

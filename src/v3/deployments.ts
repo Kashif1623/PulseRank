@@ -1,0 +1,53 @@
+/**
+ * V3 deployment records the app can WRITE to, one per test network. The addresses come straight from the deployment
+ * files in contracts/deployments (the same files the passport reads), so there is one source of truth and nothing is
+ * typed twice. src/contracts.json (PulseRank V2.3 on Arc Mainnet) is not read or changed here.
+ *
+ * Test networks only: a chain is listed only if the chain registry marks it as a testnet, and a mainnet record can
+ * never be added by accident.
+ */
+import type { Address } from "viem";
+import baseSepoliaRecord from "../../contracts/deployments/v3-base-sepolia.json";
+import arcTestnetRecord from "../../contracts/deployments/v3-arc-testnet.json";
+import { getChain, getUsdc } from "../onchain-facts";
+
+export interface V3Deployment {
+  chainId: number;
+  name: string;
+  /** PulseStreamV3: holds the escrow; every funder action goes here. */
+  stream: Address;
+  /** PulseRegistryV3: agent identity (agentId, owner, payout). */
+  registry: Address;
+  /** USDC ERC-20 the stream pulls (6 decimals). */
+  usdc: Address;
+  usdcDecimals: number;
+}
+
+interface RawRecord { chainId: number; usdc?: string; contracts: Record<string, string> }
+
+const isAddress = (v: unknown): v is Address => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v);
+
+function build(raw: RawRecord): V3Deployment | null {
+  const chain = getChain(raw.chainId);
+  // Test networks only. A record for a mainnet is skipped, not trusted.
+  if (!chain || !chain.isTestnet) return null;
+  const stream = raw.contracts.PulseStreamV3;
+  const registry = raw.contracts.PulseRegistryV3;
+  const usdc = getUsdc(raw.chainId);
+  if (!isAddress(stream) || !isAddress(registry) || !usdc) return null;
+  // The record's own USDC must be the chain registry's USDC; otherwise the deployment is not used.
+  if (raw.usdc && raw.usdc.toLowerCase() !== usdc.address.toLowerCase()) return null;
+  return { chainId: raw.chainId, name: chain.name, stream, registry, usdc: usdc.address as Address, usdcDecimals: usdc.decimals };
+}
+
+const ALL = [baseSepoliaRecord as RawRecord, arcTestnetRecord as RawRecord];
+
+/** Chains where the Funder screen can propose, pause, unpause and settle V3 streams. Sorted by chain id. */
+export const V3_WRITE_CHAINS: readonly V3Deployment[] = ALL
+  .map(build)
+  .filter((d): d is V3Deployment => d !== null)
+  .sort((a, b) => a.chainId - b.chainId);
+
+export function v3Deployment(chainId: number): V3Deployment | undefined {
+  return V3_WRITE_CHAINS.find((d) => d.chainId === chainId);
+}

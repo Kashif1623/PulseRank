@@ -77,6 +77,9 @@ Funders who hold EURC can swap it to USDC from the funding form before creating 
 ### Home: V2 Mainnet and V3 Passports
 The home page has a switcher. "V2 · Arc Mainnet" is the live leaderboard. "V3 Passports · Testnet" lists the V3 agents on each test network, and every row opens that agent's passport. The interface is English only for now; the language switcher stays hidden until a language has real translations (the AI chat still answers in English, Roman Urdu or Urdu).
 
+### Funder: V2.3 or V3 (test networks)
+The Funder tab opens on V2.3 (live, Arc Mainnet) and says so at the top. A second tab, **V3 · Test networks**, lets a funder create a V3 stream on Base Sepolia or Arc Testnet by entering the agent's V3 agent ID (or its owner address), then pause, resume or settle it from the list below. A banner always shows which version you are on, and V3 uses test USDC only. The agent side of V3 (accept, heartbeat, claim, reclaim) is not in the app yet. Base Sepolia was added to the wallet network list for this.
+
 ### Agent Passport (V3)
 
 Every V3 agent gets a public page with a QR code (`/agent/<chainId>/<agentId>`) that shows what the agent has actually done, read from the chain when you open it: completed jobs, USDC settled, unique funder wallets, reputation score, heartbeat status and work categories chosen by the paying client. Self-funded streams are kept out of the totals and listed separately, every figure links to the contract or transaction behind it, and the owner wallet's earlier onchain activity appears in its own labelled section. A new agent shows "New Agent - No verified work yet". See `docs/PASSPORT.md`. It is switched on per chain (currently Base Sepolia and Arc Testnet).
