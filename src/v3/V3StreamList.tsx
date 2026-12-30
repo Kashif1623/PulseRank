@@ -1,6 +1,7 @@
 // The funder's own V3 streams on one test network, with Pause, Resume and Settle. Buttons follow the contract's rules
 // (funderActions) and say why one is off. Amounts and times are read from the chain; nothing here is invented.
 import { Loader2 } from "lucide-react";
+import { ActionButton } from "./ActionButton";
 import { formatUnits } from "viem";
 import { useAccount } from "wagmi";
 import { buildAddressExplorerUrl } from "../onchain-facts";
@@ -12,18 +13,6 @@ import { formatSecs } from "../core/heartbeat";
 
 const MODE_NAME: Record<number, string> = { 1: "Strict", 2: "Normal", 3: "Relaxed" };
 const STATUS_TONE: Record<number, string> = { 0: T.amber, 1: T.green, 2: T.amber, 3: T.subtle, 4: T.red, 5: T.subtle };
-
-function ActionButton({ label, busy, check, onClick, primary }: { label: string; busy: boolean; check: { allowed: boolean; reason: string | null }; onClick: () => void; primary?: boolean }) {
-  return (
-    <button type="button" onClick={onClick} disabled={!check.allowed || busy} title={check.reason ?? undefined} aria-label={check.reason ? `${label} (unavailable: ${check.reason})` : label}
-      className="min-h-[44px] sm:min-h-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
-      style={primary && check.allowed
-        ? { background: T.accent, color: "#fff" }
-        : { background: "rgba(255,255,255,0.7)", border: `1px solid ${T.border}`, color: T.muted }}>
-      {busy && <Loader2 size={12} className="animate-spin" />}{label}
-    </button>
-  );
-}
 
 function StreamRow({ d, s, nowSec, onAction, pendingAction }: { d: V3Deployment; s: V3Stream; nowSec: number; onAction: (a: StreamActionName, id: bigint) => void; pendingAction: StreamActionName | null }) {
   const { address } = useAccount();

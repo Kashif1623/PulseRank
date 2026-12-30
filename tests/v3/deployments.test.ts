@@ -42,3 +42,14 @@ describe("V3 deployment records (one per test network)", () => {
     for (const d of V3_WRITE_CHAINS) expect(d.stream.toLowerCase()).not.toBe(CURRENT_STREAM.toLowerCase());
   });
 });
+
+describe("passport reader per network (lists one agent's streams)", () => {
+  test("each network has a PulsePassportViews wired to its own stream contract", () => {
+    expect(v3Deployment(84532)?.passportViews?.toLowerCase()).toBe("0x79f0ae97bb79394158c0716f5a0629fc4d02beff");
+    expect(v3Deployment(5042002)?.passportViews?.toLowerCase()).toBe("0x17b16f4321822eb8ee490b91beb2c09508c69908");
+    for (const d of V3_WRITE_CHAINS) {
+      const helper = JSON.parse(readFileSync(`contracts/deployments/passport-${d.chainId === 84532 ? "base-sepolia" : "arc-testnet"}.json`, "utf8")) as { core: string };
+      expect(helper.core.toLowerCase()).toBe(d.stream.toLowerCase());
+    }
+  });
+});

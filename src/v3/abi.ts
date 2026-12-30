@@ -62,6 +62,9 @@ const errorFragments = parseAbi([
   "error UnknownStream(uint256 streamId)",
   "error WrongStatus()",
   "error IntakePaused()",
+  "error HeartbeatTooEarly()",
+  "error StreamNotTimedOut()",
+  "error NoPayout()",
 ]);
 
 export const streamV3Abi = [
@@ -78,6 +81,13 @@ export const streamV3Abi = [
     inputs: [{ name: "streamId", type: "uint256" }],
     outputs: [{ name: "", type: "tuple", components: streamComponents }],
   },
+  { type: "function", name: "acceptStream", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }], outputs: [] },
+  { type: "function", name: "sendHeartbeat", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }, { name: "statusHash", type: "bytes32" }], outputs: [] },
+  { type: "function", name: "triggerReclaim", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }], outputs: [] },
+  { type: "function", name: "cancelTimedOutStream", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }], outputs: [] },
+  { type: "function", name: "claimPayout", stateMutability: "nonpayable", inputs: [], outputs: [] },
+  { type: "function", name: "pendingPayouts", stateMutability: "view", inputs: [{ name: "account", type: "address" }], outputs: [{ name: "", type: "uint256" }] },
+  { type: "function", name: "isTimedOut", stateMutability: "view", inputs: [{ name: "streamId", type: "uint256" }], outputs: [{ name: "", type: "bool" }] },
   { type: "function", name: "nextStreamId", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
   // Emitted by the core when a stream is funded (the receipt log that carries the new stream id).
   {
@@ -115,5 +125,7 @@ export const registryV3Abi = [
       ],
     }],
   },
+  { type: "function", name: "isAuthorizedFor", stateMutability: "view", inputs: [{ name: "agentId", type: "uint256" }, { name: "who", type: "address" }], outputs: [{ name: "", type: "bool" }] },
+  { type: "function", name: "payoutOf", stateMutability: "view", inputs: [{ name: "agentId", type: "uint256" }], outputs: [{ name: "", type: "address" }] },
   { type: "function", name: "agentIdByName", stateMutability: "view", inputs: [{ name: "name", type: "bytes32" }], outputs: [{ name: "", type: "uint256" }] },
 ] as const;

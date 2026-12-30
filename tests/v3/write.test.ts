@@ -14,7 +14,7 @@ const NOW = 1_800_000_000;
 // MOCK stream rows in the shape getStream decodes to.
 const stream = (over: Partial<V3Stream> = {}): V3Stream => ({
   id: 7n, funder: FUNDER, agentId: 2n, payout: OTHER, totalAmount: 1_000_000n, durationSecs: 600n, mode: 2, status: V3_STATUS.Active,
-  startTime: BigInt(NOW - 100), lastHeartbeat: BigInt(NOW - 100), earnedAmount: 0n, pausedAt: 0n, pausedDuration: 0n, livenessTotal: 1_000_000n, ratePerSecX18: 0n, ...over,
+  startTime: BigInt(NOW - 100), lastHeartbeat: BigInt(NOW - 100), earnedAmount: 0n, pausedAt: 0n, pausedDuration: 0n, livenessTotal: 1_000_000n, ratePerSecX18: 0n, heartbeatInterval: 1800n, gracePeriod: 1800n, ...over,
 });
 
 describe("ABI matches the compiler: function selectors from `forge inspect PulseStreamV3 / PulseRegistryV3 methodIdentifiers`", () => {

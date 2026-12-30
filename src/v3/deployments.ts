@@ -9,6 +9,8 @@
 import type { Address } from "viem";
 import baseSepoliaRecord from "../../contracts/deployments/v3-base-sepolia.json";
 import arcTestnetRecord from "../../contracts/deployments/v3-arc-testnet.json";
+import baseSepoliaPassport from "../../contracts/deployments/passport-base-sepolia.json";
+import arcTestnetPassport from "../../contracts/deployments/passport-arc-testnet.json";
 import { getChain, getUsdc } from "../onchain-facts";
 
 export interface V3Deployment {
@@ -21,13 +23,16 @@ export interface V3Deployment {
   /** USDC ERC-20 the stream pulls (6 decimals). */
   usdc: Address;
   usdcDecimals: number;
+  /** PulsePassportViews wired to this stream contract: lists one agent's streams (the core has no per-agent index). Absent if not deployed. */
+  passportViews?: Address;
 }
 
 interface RawRecord { chainId: number; usdc?: string; contracts: Record<string, string> }
+interface RawPassport { chainId: number; core?: string; contracts: Record<string, string> }
 
 const isAddress = (v: unknown): v is Address => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v);
 
-function build(raw: RawRecord): V3Deployment | null {
+function build(raw: RawRecord, passport: RawPassport): V3Deployment | null {
   const chain = getChain(raw.chainId);
   // Test networks only. A record for a mainnet is skipped, not trusted.
   if (!chain || !chain.isTestnet) return null;
@@ -37,14 +42,19 @@ function build(raw: RawRecord): V3Deployment | null {
   if (!isAddress(stream) || !isAddress(registry) || !usdc) return null;
   // The record's own USDC must be the chain registry's USDC; otherwise the deployment is not used.
   if (raw.usdc && raw.usdc.toLowerCase() !== usdc.address.toLowerCase()) return null;
-  return { chainId: raw.chainId, name: chain.name, stream, registry, usdc: usdc.address as Address, usdcDecimals: usdc.decimals };
+  // The passport reader counts only if it is wired to this exact stream contract.
+  const views = passport.chainId === raw.chainId && passport.core?.toLowerCase() === stream.toLowerCase() ? passport.contracts.PulsePassportViews : undefined;
+  return { chainId: raw.chainId, name: chain.name, stream, registry, usdc: usdc.address as Address, usdcDecimals: usdc.decimals, passportViews: isAddress(views) ? views : undefined };
 }
 
-const ALL = [baseSepoliaRecord as RawRecord, arcTestnetRecord as RawRecord];
+const ALL: [RawRecord, RawPassport][] = [
+  [baseSepoliaRecord, baseSepoliaPassport],
+  [arcTestnetRecord, arcTestnetPassport],
+];
 
-/** Chains where the Funder screen can propose, pause, unpause and settle V3 streams. Sorted by chain id. */
+/** Test networks where the Funder and Agent screens can act on V3 streams. Sorted by chain id. */
 export const V3_WRITE_CHAINS: readonly V3Deployment[] = ALL
-  .map(build)
+  .map(([record, passport]) => build(record, passport))
   .filter((d): d is V3Deployment => d !== null)
   .sort((a, b) => a.chainId - b.chainId);
 

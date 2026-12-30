@@ -95,9 +95,12 @@ export interface V3Stream {
   pausedDuration: bigint;
   livenessTotal: bigint;
   ratePerSecX18: bigint;
+  /** Heartbeat spacing and grace snapshotted when the stream was proposed, in seconds. */
+  heartbeatInterval: bigint;
+  gracePeriod: bigint;
 }
 
-const bigintFields = ["agentId", "totalAmount", "durationSecs", "startTime", "lastHeartbeat", "earnedAmount", "pausedAt", "pausedDuration", "livenessTotal", "ratePerSecX18"] as const;
+const bigintFields = ["agentId", "totalAmount", "durationSecs", "startTime", "lastHeartbeat", "earnedAmount", "pausedAt", "pausedDuration", "livenessTotal", "ratePerSecX18", "heartbeatInterval", "gracePeriod"] as const;
 
 /** getStream's result (an object from viem) to the fields the screen uses; null when it is not a stream. */
 export function parseV3Stream(id: bigint, raw: unknown): V3Stream | null {
@@ -114,6 +117,7 @@ export function parseV3Stream(id: bigint, raw: unknown): V3Stream | null {
     startTime: r.startTime as bigint, lastHeartbeat: r.lastHeartbeat as bigint, earnedAmount: r.earnedAmount as bigint,
     pausedAt: r.pausedAt as bigint, pausedDuration: r.pausedDuration as bigint, livenessTotal: r.livenessTotal as bigint,
     ratePerSecX18: r.ratePerSecX18 as bigint,
+    heartbeatInterval: r.heartbeatInterval as bigint, gracePeriod: r.gracePeriod as bigint,
   };
 }
 
@@ -180,6 +184,9 @@ const ERROR_TEXT: Record<string, string> = {
   WrongStatus: "The stream is not in a state that allows that action.",
   IntakePaused: "New streams are paused on this deployment.",
   UnknownStream: "That stream does not exist.",
+  HeartbeatTooEarly: "Too early for a heartbeat. Wait for the next heartbeat time.",
+  StreamNotTimedOut: "This stream has not timed out yet.",
+  NoPayout: "There is nothing to claim for this wallet.",
   ZeroAddress: "A required contract address is missing.",
 };
 
