@@ -1,7 +1,7 @@
 // The funder's own V3 streams on one test network, with Pause, Resume and Settle. Buttons follow the contract's rules
 // (funderActions) and say why one is off. Amounts and times are read from the chain; nothing here is invented.
 import { Loader2 } from "lucide-react";
-import { ActionButton } from "./ActionButton";
+import { ActionButton, ReasonList } from "./ActionButton";
 import { formatUnits } from "viem";
 import { useAccount } from "wagmi";
 import { buildAddressExplorerUrl } from "../onchain-facts";
@@ -19,7 +19,6 @@ function StreamRow({ d, s, nowSec, onAction, pendingAction }: { d: V3Deployment;
   const acts = funderActions(s, { account: address, nowSec });
   const done = activeElapsedSecs(s, nowSec);
   const pct = s.durationSecs > 0n ? Number((done * 1000n) / s.durationSecs) / 10 : 0;
-  const showReason = [acts.pause, acts.unpause, acts.settle].find((c) => !c.allowed && c.reason && s.status !== V3_STATUS.Completed && s.status !== V3_STATUS.Cancelled && s.status !== V3_STATUS.Reclaimed);
   return (
     <li className="rounded-xl p-3 space-y-2" style={{ background: "rgba(255,255,255,0.65)", border: `1px solid ${T.border}` }}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -34,9 +33,13 @@ function StreamRow({ d, s, nowSec, onAction, pendingAction }: { d: V3Deployment;
         <ActionButton label="Pause" check={acts.pause} busy={pendingAction === "pauseStream"} onClick={() => onAction("pauseStream", s.id)} />
         <ActionButton label="Resume" check={acts.unpause} busy={pendingAction === "unpauseStream"} onClick={() => onAction("unpauseStream", s.id)} />
         <ActionButton label="Settle" primary check={acts.settle} busy={pendingAction === "settleStream"} onClick={() => onAction("settleStream", s.id)} />
+        <ActionButton label="Cancel proposal" check={acts.cancel} busy={pendingAction === "cancelProposal"} onClick={() => onAction("cancelProposal", s.id)} />
         <a href={buildAddressExplorerUrl(d.chainId, d.stream)} target="_blank" rel="noopener noreferrer" className="text-[11px] underline ml-auto" style={{ color: T.accent }}>Contract</a>
       </div>
-      {showReason?.reason && <p className="text-[11px]" style={{ color: T.subtle }}>{showReason.reason}</p>}
+      {s.status !== V3_STATUS.Completed && s.status !== V3_STATUS.Cancelled && s.status !== V3_STATUS.Reclaimed && (
+        <ReasonList items={[{ label: "Pause", check: acts.pause }, { label: "Resume", check: acts.unpause }, { label: "Settle", check: acts.settle }, { label: "Cancel proposal", check: acts.cancel }]} />
+      )}
+      {s.status === V3_STATUS.Proposed && <p className="text-[11px]" style={{ color: T.subtle }}>Waiting for the agent to accept. If it never does, cancel the proposal, then claim your refund below.</p>}
     </li>
   );
 }

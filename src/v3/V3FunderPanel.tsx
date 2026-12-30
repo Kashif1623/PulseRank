@@ -9,6 +9,7 @@ import { buildTxExplorerUrl } from "../onchain-facts";
 import { T } from "../passport/style";
 import { V3_WRITE_CHAINS, type V3Deployment } from "./deployments";
 import { useV3Agent, useV3Fund } from "./useV3Funder";
+import { V3ClaimCard } from "./V3ClaimCard";
 import { V3StreamList } from "./V3StreamList";
 import { agentNameFromBytes32 } from "./write";
 
@@ -141,6 +142,7 @@ export function V3FunderPanel() {
         <ProposeCard key={d.chainId} d={d} />
       </div>
       <V3StreamList key={d.chainId} d={d} />
+      <V3ClaimCard key={`claim-${d.chainId}`} d={d} />
     </div>
   );
 }

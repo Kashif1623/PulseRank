@@ -141,19 +141,20 @@ export interface ActionCheck { allowed: boolean; reason: string | null }
 const yes: ActionCheck = { allowed: true, reason: null };
 const no = (reason: string): ActionCheck => ({ allowed: false, reason });
 
-export interface FunderActions { pause: ActionCheck; unpause: ActionCheck; settle: ActionCheck }
+export interface FunderActions { pause: ActionCheck; unpause: ActionCheck; settle: ActionCheck; cancel: ActionCheck }
 
 /**
  * What the connected wallet may do to a stream, mirroring PulseStreamV3:
  *  - pause: the funder, on an Active stream that has not used its whole duration;
  *  - unpause: the funder, on a Paused stream;
+ *  - cancel: the funder, on a Proposed stream the agent has not accepted; the whole budget goes back to the funder's claimable balance;
  *  - settle: needs an Active stream (a paused one must be resumed first). Before the full duration only the funder or
  *    the agent may settle; afterwards anyone may. `isAgentParty` is the agent's owner or operator.
  */
 export function funderActions(s: V3Stream, ctx: { account: string | undefined; isAgentParty?: boolean; nowSec: number }): FunderActions {
   const isFunder = !!ctx.account && ctx.account.toLowerCase() === s.funder.toLowerCase();
   const finished = hasFinished(s, ctx.nowSec);
-  let pause: ActionCheck, unpause: ActionCheck, settle: ActionCheck;
+  let pause: ActionCheck, unpause: ActionCheck, settle: ActionCheck, cancel: ActionCheck;
 
   if (!isFunder) pause = no("Only the funder can pause.");
   else if (s.status !== V3_STATUS.Active) pause = no(s.status === V3_STATUS.Paused ? "Already paused." : "Only an Active stream can be paused.");
@@ -169,7 +170,12 @@ export function funderActions(s: V3Stream, ctx: { account: string | undefined; i
   else if (!finished && !isFunder && !ctx.isAgentParty) settle = no("Before the full time has passed only the funder or the agent can settle.");
   else settle = yes;
 
-  return { pause, unpause, settle };
+  if (!isFunder) cancel = no("Only the funder can cancel a proposal.");
+  else if (s.status === V3_STATUS.Proposed) cancel = yes;
+  else if (s.status === V3_STATUS.Active || s.status === V3_STATUS.Paused) cancel = no("The agent already accepted. Settle or end the stream instead.");
+  else cancel = no("This stream is already closed.");
+
+  return { pause, unpause, settle, cancel };
 }
 
 // ── Errors and receipts ────────────────────────────────────────────────────────
@@ -187,6 +193,15 @@ const ERROR_TEXT: Record<string, string> = {
   HeartbeatTooEarly: "Too early for a heartbeat. Wait for the next heartbeat time.",
   StreamNotTimedOut: "This stream has not timed out yet.",
   NoPayout: "There is nothing to claim for this wallet.",
+  NameTaken: "That agent name is already taken on this network. Choose another.",
+  InvalidName: "That name is not allowed. Use 3 to 32 lowercase letters, numbers, dots, dashes or underscores.",
+  SignatureExpired: "This Agent Card has expired. Ask the owner to sign a new one.",
+  NonceUsed: "This Agent Card was already used to register an agent.",
+  InvalidSignature: "The card's signature does not match its owner.",
+  InvalidOperator: "That wallet is already an operator, or is not allowed to be one.",
+  OperatorLimit: "This agent already has the maximum number of operators.",
+  NotAgentOwner: "Only the agent's owner can do that.",
+  UnknownAgent: "That agent does not exist on this network.",
   ZeroAddress: "A required contract address is missing.",
 };
 

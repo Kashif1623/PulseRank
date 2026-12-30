@@ -130,8 +130,8 @@ export function useV3Fund(d: V3Deployment, input: V3FundInput, onProposed?: (str
 
 // ── Pause, unpause, settle ────────────────────────────────────────────────────
 
-export type StreamActionName = "pauseStream" | "unpauseStream" | "settleStream";
-const ACTION_DONE: Record<StreamActionName, string> = { pauseStream: "paused", unpauseStream: "resumed", settleStream: "settled" };
+export type StreamActionName = "pauseStream" | "unpauseStream" | "settleStream" | "cancelProposal";
+const ACTION_DONE: Record<StreamActionName, string> = { pauseStream: "paused", unpauseStream: "resumed", settleStream: "settled", cancelProposal: "proposal cancelled, refund is ready to claim" };
 
 export function useV3StreamAction(d: V3Deployment, onDone?: () => void) {
   const { address, chainId: walletChainId } = useAccount();

@@ -14,6 +14,7 @@ import { V3_WRITE_CHAINS, type V3Deployment } from "./deployments";
 import { useNowSec } from "./useV3Funder";
 import { useAgentAuth, useAgentRows, useOpenStreams, useOwnedAgentIds, usePendingPayout, useV3AgentAction, type AgentRowsResult, type AgentTx } from "./useV3AgentSide";
 import { V3AgentStreamCard } from "./V3AgentStreamCard";
+import { V3RegisterCard } from "./V3RegisterCard";
 import { agentNameFromBytes32, parseAgentInput, v3StatusLabel, type V3Stream } from "./write";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -37,6 +38,8 @@ export interface AgentSideViewProps {
   claim: ClaimState;
   pending: AgentTx | null;
   onTx: (tx: AgentTx) => void;
+  /** Called with the new agent id after a registration; the container uses it to switch to that agent. */
+  onRegistered?: (agentId: bigint | null) => void;
 }
 
 /** Everything the agent screen shows, from plain props, so it can be rendered and tested without a wallet or a chain. */
@@ -46,6 +49,7 @@ export function AgentSideView(p: AgentSideViewProps) {
   const closed = splitRows(p.rows?.rows ?? []).closed;
   return (
     <div className="space-y-4">
+      <V3RegisterCard d={d} onRegistered={p.onRegistered} defaultOpen={p.ownedIds.length === 0 && !p.ownedLoading} />
       <div>
         <label htmlFor="v3-agent-id" className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: T.subtle }}>Agent ID {p.ownedIds.length > 0 && <span className="normal-case font-normal">· your wallet owns {p.ownedIds.map((i) => `#${i}`).join(", ")}</span>}</label>
         <input id="v3-agent-id" inputMode="numeric" value={p.manual} onChange={(e) => p.onManual(e.target.value)} placeholder={p.ownedIds.length > 0 ? `Using #${p.ownedIds[0]}. Type another ID to switch.` : "Type a V3 agent ID (operators can enter the agent they run)"}
@@ -54,7 +58,7 @@ export function AgentSideView(p: AgentSideViewProps) {
 
       {agentId === null ? (
         <p className="text-sm" style={{ color: T.subtle }}>
-          {p.ownedLoading ? "Looking for agents owned by this wallet…" : `This wallet owns no V3 agent on ${d.name}. Enter an agent ID above to look at one. Registering an agent in the app comes in a later update.`}
+          {p.ownedLoading ? "Looking for agents owned by this wallet…" : `This wallet owns no V3 agent on ${d.name}. Register one above, or enter an agent ID to look at one.`}
         </p>
       ) : auth.loading ? (
         <div className="flex items-center gap-2 text-xs" style={{ color: T.subtle }}><Loader2 size={13} className="animate-spin" /> Reading agent #{agentId.toString()}…</div>
@@ -130,11 +134,12 @@ function AgentSide({ d }: { d: V3Deployment }) {
   const atPayout = usePendingPayout(d, auth.payout);
   const refresh = () => { open.refetch(); rows.refetch(); void claimable.refetch(); void atPayout.refetch(); };
   const act = useV3AgentAction(d, refresh);
+  const onRegistered = (id: bigint | null) => { void owned.refetch(); if (id !== null) setManual(id.toString()); };
   const claim = claimState({ account: address, payout: auth.payout, pendingConnected: claimable.data, pendingPayout: atPayout.data, fmt: (v) => formatUnits(v, d.usdcDecimals) });
   return (
     <AgentSideView d={d} nowSec={nowSec} account={address} manual={manual} onManual={setManual} ownedIds={ownedIds} ownedLoading={owned.isLoading}
       agentId={agentId} auth={auth} rowsLoading={rows.isLoading || open.loading} rowsError={rows.isError} rows={rows.data} streams={open.streams}
-      claim={claim} pending={act.pending} onTx={(tx) => void act.run(tx)} />
+      claim={claim} pending={act.pending} onTx={(tx) => void act.run(tx)} onRegistered={onRegistered} />
   );
 }
 

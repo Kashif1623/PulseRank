@@ -9,9 +9,13 @@ import { useStreamAgain } from "./StreamAgainContext";
 import { AgentStatusV3 } from "./v3/AgentStatusV3";
 import { canScanWithCamera, decodeQrFromCanvas, decodeQrFromFile, nativeDetector } from "./qrDecode";
 import {
-  CARD_CHAIN_ID, CARD_DOMAIN, CARD_TYPES, REGISTRY_ADDRESS, decodeCard, encodeCardLink, nameBytes32, randomNonce,
+  CARD_CHAIN_ID, CARD_DOMAIN, CARD_TYPES, REGISTRY_ADDRESS, encodeCardLink, nameBytes32, randomNonce,
   toMessage, usdcToBase, validateCardFields, type SignedAgentCard,
 } from "./agentCard";
+import { decodeAnyCard, type SignedAgentCard3 } from "./v3/card3";
+import { ScannedCardV3 } from "./v3/ScannedCardV3";
+import { CreateCardV3 } from "./v3/CreateCardV3";
+import { VersionSwitch } from "./VersionSwitch";
 
 const REGISTRY_ABI = [
   { name: "nameToAgentId", type: "function", stateMutability: "view", inputs: [{ type: "bytes32" }], outputs: [{ type: "uint256" }] },
@@ -265,7 +269,9 @@ function CreateCard() {
 
 // ── Panel ─────────────────────────────────────────────────────────────────────
 export function AgentCardPanel() {
-  const [signed, setSigned] = useState<SignedAgentCard | null>(() => decodeCard(window.location.hash));
+  // One scanner for both card versions: a V2.3 card (chain 5042) or a V3 card (test networks). Only one is shown at a time.
+  const [signed, setSigned] = useState<SignedAgentCard | null>(() => { const a = decodeAnyCard(window.location.hash); return a?.version === "v2" ? a.signed : null; });
+  const [signed3, setSigned3] = useState<SignedAgentCard3 | null>(() => { const a = decodeAnyCard(window.location.hash); return a?.version === "v3" ? a.signed : null; });
   const [pasted, setPasted] = useState("");
   const [openError, setOpenError] = useState<string | null>(null);
   const [camera, setCamera] = useState(false);
@@ -274,7 +280,11 @@ export function AgentCardPanel() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const onHash = () => { const d = decodeCard(window.location.hash); if (d) setSigned(d); };
+    const onHash = () => {
+      const a = decodeAnyCard(window.location.hash);
+      if (a?.version === "v2") { setSigned(a.signed); setSigned3(null); }
+      if (a?.version === "v3") { setSigned3(a.signed); setSigned(null); }
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -283,7 +293,8 @@ export function AgentCardPanel() {
   const open = useCallback((text: string) => {
     const r = parseOpenInput(text, { knownChain: id => !!passportChain(id), currentHost: window.location.hostname });
     if (r.kind === "passport") { setOpenError(null); window.location.assign(r.path); return; }
-    if (r.kind === "card") { setSigned(r.signed); setCamera(false); setOpenError(null); return; }
+    if (r.kind === "card") { setSigned(r.signed); setSigned3(null); setCamera(false); setOpenError(null); return; }
+    if (r.kind === "card3") { setSigned3(r.signed); setSigned(null); setCamera(false); setOpenError(null); return; }
     setOpenError(r.message);
   }, []);
 
@@ -308,6 +319,7 @@ export function AgentCardPanel() {
   return (
     <div className="max-w-xl mx-auto space-y-4 px-2 py-4">
       {signed && <ScannedCard signed={signed} />}
+      {signed3 && <ScannedCardV3 signed={signed3} />}
       <div className="rounded-2xl p-5 space-y-3" style={{ ...box, ...(dragging ? { borderColor: T.accent, borderStyle: "dashed" } : null) }}
            onDragOver={e => { e.preventDefault(); setDragging(true); }}
            onDragLeave={() => setDragging(false)}
@@ -342,7 +354,7 @@ export function AgentCardPanel() {
         </div>
         {openError && <p id="open-card-error" role="alert" className="text-xs" style={{ color: "#b91c1c" }}>{openError}</p>}
       </div>
-      <CreateCard />
+      <VersionSwitch v2={<CreateCard />} v3={<CreateCardV3 />} />
       <AgentStatusV3 />
     </div>
   );

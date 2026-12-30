@@ -67,6 +67,31 @@ const errorFragments = parseAbi([
   "error NoPayout()",
 ]);
 
+const registryErrors = parseAbi([
+  "error InvalidName()",
+  "error NameTaken(bytes32 name)",
+  "error UnknownAgent(uint256 agentId)",
+  "error NotAgentOwner()",
+  "error InvalidOperator()",
+  "error OperatorLimit()",
+  "error SignatureExpired()",
+  "error NonceUsed()",
+  "error InvalidSignature()",
+]);
+
+/** The signed card the registry accepts (EIP-712 type AgentCard, nine fields). */
+export const agentCardComponents = [
+  { name: "owner", type: "address" },
+  { name: "name", type: "bytes32" },
+  { name: "profileURI", type: "string" },
+  { name: "profileHash", type: "bytes32" },
+  { name: "minDailyRate", type: "uint256" },
+  { name: "payout", type: "address" },
+  { name: "operator", type: "address" },
+  { name: "expiry", type: "uint64" },
+  { name: "nonce", type: "bytes32" },
+] as const;
+
 export const streamV3Abi = [
   {
     type: "function", name: "proposeStream", stateMutability: "nonpayable",
@@ -85,6 +110,7 @@ export const streamV3Abi = [
   { type: "function", name: "sendHeartbeat", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }, { name: "statusHash", type: "bytes32" }], outputs: [] },
   { type: "function", name: "triggerReclaim", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }], outputs: [] },
   { type: "function", name: "cancelTimedOutStream", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }], outputs: [] },
+  { type: "function", name: "cancelProposal", stateMutability: "nonpayable", inputs: [{ name: "streamId", type: "uint256" }], outputs: [] },
   { type: "function", name: "claimPayout", stateMutability: "nonpayable", inputs: [], outputs: [] },
   { type: "function", name: "pendingPayouts", stateMutability: "view", inputs: [{ name: "account", type: "address" }], outputs: [{ name: "", type: "uint256" }] },
   { type: "function", name: "isTimedOut", stateMutability: "view", inputs: [{ name: "streamId", type: "uint256" }], outputs: [{ name: "", type: "bool" }] },
@@ -128,4 +154,29 @@ export const registryV3Abi = [
   { type: "function", name: "isAuthorizedFor", stateMutability: "view", inputs: [{ name: "agentId", type: "uint256" }, { name: "who", type: "address" }], outputs: [{ name: "", type: "bool" }] },
   { type: "function", name: "payoutOf", stateMutability: "view", inputs: [{ name: "agentId", type: "uint256" }], outputs: [{ name: "", type: "address" }] },
   { type: "function", name: "agentIdByName", stateMutability: "view", inputs: [{ name: "name", type: "bytes32" }], outputs: [{ name: "", type: "uint256" }] },
+  {
+    type: "function", name: "registerAgent", stateMutability: "nonpayable",
+    inputs: [{ name: "name", type: "bytes32" }, { name: "uri", type: "string" }, { name: "profileHash", type: "bytes32" }, { name: "minDailyRate", type: "uint256" }, { name: "payout", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function", name: "registerAgentWithSig", stateMutability: "nonpayable",
+    inputs: [{ name: "card", type: "tuple", components: agentCardComponents }, { name: "sig", type: "bytes" }],
+    outputs: [{ name: "agentId", type: "uint256" }],
+  },
+  {
+    type: "function", name: "isValidCardSignature", stateMutability: "view",
+    inputs: [{ name: "card", type: "tuple", components: agentCardComponents }, { name: "sig", type: "bytes" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  { type: "function", name: "addOperator", stateMutability: "nonpayable", inputs: [{ name: "agentId", type: "uint256" }, { name: "op", type: "address" }], outputs: [] },
+  {
+    type: "event", name: "AgentRegistered",
+    inputs: [
+      { name: "agentId", type: "uint256", indexed: true }, { name: "owner", type: "address", indexed: true }, { name: "name", type: "bytes32", indexed: true },
+      { name: "payout", type: "address", indexed: false }, { name: "profileURI", type: "string", indexed: false }, { name: "profileHash", type: "bytes32", indexed: false },
+      { name: "minDailyRate", type: "uint256", indexed: false },
+    ],
+  },
+  ...registryErrors,
 ] as const;

@@ -1,11 +1,13 @@
 // What the "Open a card" box does with whatever was pasted or scanned: an Agent Card link, a live passport link
 // (/agent/<chainId>/<agentId>, relative or on pulserank.tech) or something that is neither.
 import { decodeCard, type SignedAgentCard } from "./agentCard";
+import { decodeCard3, type SignedAgentCard3 } from "./v3/card3";
 import { parsePassportPath } from "./passport/proofLinks";
 
 export type OpenResult =
   | { kind: "passport"; chainId: number; agentId: bigint; path: string }
   | { kind: "card"; signed: SignedAgentCard }
+  | { kind: "card3"; signed: SignedAgentCard3 }
   | { kind: "error"; message: string };
 
 /** Hosts a passport link may point at. A look-alike host is refused instead of being followed. */
@@ -48,6 +50,9 @@ export function parseOpenInput(raw: string, opts: { knownChain?: (chainId: numbe
   // 2. An Agent Card link or payload.
   const signed = decodeCard(text);
   if (signed) return { kind: "card", signed };
+  // A V3 card (payload version 2). The V2 decoder above rejects it, so V2 cards are never read as V3.
+  const signed3 = decodeCard3(text);
+  if (signed3) return { kind: "card3", signed: signed3 };
 
   return { kind: "error", message: "That is not a PulseRank Agent Card or passport link." };
 }

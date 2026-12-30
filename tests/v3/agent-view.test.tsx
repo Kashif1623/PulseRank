@@ -115,10 +115,11 @@ describe("agent screen: payout and states", () => {
     expect(out).toContain("Waiting at the payout address: <b>2 USDC</b>");
     expect(out).toContain("Connect that wallet to claim.");
   });
-  test("no agent owned: says so, and that registration comes later", () => {
+  test("no agent owned: says so and points at the registration form above", () => {
     const out = html({ ownedIds: [], agentId: null });
     expect(out).toContain("owns no V3 agent on Arc Testnet");
-    expect(out).toContain("Registering an agent in the app comes in a later update.");
+    expect(out).toContain("Register one above, or enter an agent ID to look at one.");
+    expect(out).toContain("Register a new V3 agent on Arc Testnet");
   });
   test("loading, missing and unreadable states are honest", () => {
     expect(html({ auth: { ...view().auth, loading: true, agent: undefined } })).toContain("Reading agent #2");
