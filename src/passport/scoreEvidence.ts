@@ -145,3 +145,62 @@ export function computeScoreEvidence(i: EvidenceInput): ScoreEvidence {
     scoreState: describeScore(i.snapshot),
   };
 }
+
+// ── Dispute resolution time ─────────────────────────────────────────────────────────────────────────────────────────
+// Pure and informational: it never touches the score. The caller passes only disputes whose opening time was really read
+// from the chain; a dispute that is still open has `resolvedAt: null`. Nothing here invents a time or a dispute.
+export interface DisputeRecord {
+  /** Unix seconds when the dispute was opened (block time of the opening event). */
+  openedAt: number;
+  /** Unix seconds when it was resolved, or null while it is still open. */
+  resolvedAt: number | null;
+}
+
+export interface DisputeTiming {
+  /** Valid disputes counted (resolved or not). */
+  total: number;
+  resolved: number;
+  open: number;
+  /** Records dropped because their times were unreadable or out of order (resolved before it opened). Never counted above. */
+  skipped: number;
+  /** Median seconds from opening to resolution over the resolved disputes; null when none is resolved. Even counts average the two middle values, rounded down. */
+  medianSecs: number | null;
+  /** Longest opening-to-resolution time in seconds; null when none is resolved. */
+  slowestSecs: number | null;
+  label: string;
+}
+
+/** "45s", "12m", "2h 5m", "3h", "1d 4h", "2d". Whole units, rounded down. */
+export function formatDuration(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  if (s < 60) return `${s}s`;
+  if (s < 3_600) return `${Math.floor(s / 60)}m`;
+  const pair = (big: number, bigUnit: string, rem: number, remUnit: string): string => (rem > 0 ? `${big}${bigUnit} ${rem}${remUnit}` : `${big}${bigUnit}`);
+  if (s < 86_400) return pair(Math.floor(s / 3_600), "h", Math.floor((s % 3_600) / 60), "m");
+  return pair(Math.floor(s / 86_400), "d", Math.floor((s % 86_400) / 3_600), "h");
+}
+
+const isTime = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+
+export function disputeTiming(disputes: readonly DisputeRecord[]): DisputeTiming {
+  const durations: number[] = [];
+  let open = 0, skipped = 0;
+  for (const d of disputes) {
+    if (!isTime(d.openedAt)) { skipped++; continue; }
+    if (d.resolvedAt === null) { open++; continue; }
+    if (!isTime(d.resolvedAt) || d.resolvedAt < d.openedAt) { skipped++; continue; }
+    durations.push(Math.floor(d.resolvedAt - d.openedAt));
+  }
+  const resolved = durations.length;
+  const total = resolved + open;
+  const sorted = [...durations].sort((a, b) => a - b);
+  const mid = Math.floor(resolved / 2);
+  const medianSecs = resolved === 0 ? null : resolved % 2 === 1 ? sorted[mid] : Math.floor((sorted[mid - 1] + sorted[mid]) / 2);
+  const slowestSecs = resolved === 0 ? null : sorted[resolved - 1];
+  const skippedNote = skipped > 0 ? ` · ${plural(skipped, "record", "records")} with unreadable times left out` : "";
+  let label: string;
+  if (total === 0) label = "No disputes yet";
+  else if (resolved === 0) label = `${plural(total, "dispute", "disputes")}, none resolved yet`;
+  else label = `${plural(total, "dispute", "disputes")} · ${resolved} resolved · median ${formatDuration(medianSecs ?? 0)} · slowest ${formatDuration(slowestSecs ?? 0)}`;
+  return { total, resolved, open, skipped, medianSecs, slowestSecs, label: label + skippedNote };
+}
