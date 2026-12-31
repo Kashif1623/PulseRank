@@ -9,6 +9,7 @@ import { computeScoreEvidence } from "./scoreEvidence";
 import { computeSybilSignals } from "./sybilSignals";
 import { isTestAgent } from "./testAgents";
 import { AevumCard, ConcentrationCard, HealthCard, useAevumRecord } from "./PassportExtras";
+import { Valid8Card } from "./Valid8Card";
 import { setViewContext } from "../ai/viewContext";
 import { AiWidget } from "../AiWidget";
 import { passportUrl } from "./proofLinks";
@@ -137,6 +138,7 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
       <RegistryCard chain={chain} snapshot={data.snapshot} query={registry} />
       <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} onChecked={addCheck} />
       <AevumCard wallet={data.snapshot.owner} />
+      <Valid8Card chain={chain} agentId={agentId} owner={data.snapshot.owner} payout={data.snapshot.payout} />
       <SharePanel chain={chain} data={data} rows={work.rows} />
       <PreRegCard loading={hist.isLoading} history={hist.data} />
       <VerifyCard chain={chain} data={data} />

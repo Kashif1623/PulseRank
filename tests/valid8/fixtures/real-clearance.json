@@ -1,0 +1,147 @@
+{
+ "about": "A real receipt issued by Valid8 (free POST /api/x402/clearance/issue) for the valid8-test-agent wallet on 2026-12-31. receipt is the Pre-Settlement Clearance Receipt; receiptV2 is the same check in the x402 Mode 1 form. No payment was made.",
+ "receiptId": "v8clr_f7b1606f42e0c8b645e1a334",
+ "receiptHash": "0xe427f19dd448b6b5f0afa54a7c7c560b79918f0561c7a350c7748397c25f5ea6",
+ "receipt": {
+  "receiptSchemaVersion": "1",
+  "receiptId": "v8clr_f7b1606f42e0c8b645e1a334",
+  "issuedAt": "2026-12-31T16:34:12.000Z",
+  "expiresAt": "2026-12-31T16:34:42.000Z",
+  "payment": {
+   "network": "eip155:8453",
+   "payer": "0x9dd4f35db441de4ad0a23e4862f273ab80737730",
+   "payTo": "0x9dd4f35db441de4ad0a23e4862f273ab80737730",
+   "asset": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+   "amount": "5000",
+   "resource": "https://www.pulserank.tech/agent/84532/4",
+   "scheme": "exact",
+   "paymentFlow": "eip3009",
+   "payloadHash": "0xdc2db24da9104d27ae76099cce59033031b1bf3fb76e224874a0f2dce54d6134",
+   "requirementsHash": "0x2f83ee982dd7784ae3a77320d051f050f8091e32e794bea68e4a8fff85084648",
+   "authorizationNonce": "81d30b34e8fb6324a51cd39ffa339791"
+  },
+  "standing": {
+   "status": "allow",
+   "ofacStatus": "not_detected",
+   "ofacDatasetHash": "067395a42033cca889fc746155a93f79a566d625c94673ae0e34c12714ceb0f8",
+   "contractCheck": {
+    "status": "not_detected"
+   }
+  },
+  "intentBinding": {
+   "status": "unverified",
+   "actualHost": "www.pulserank.tech",
+   "homographCheck": {
+    "ok": true,
+    "lookalike": false,
+    "reasons": []
+   }
+  },
+  "deliveryEvidence": {
+   "status": "pending_settlement",
+   "reportEndpoint": "/api/x402/delivery/report"
+  },
+  "identity": {
+   "origin": "https://www.pulserank.tech",
+   "identityMethod": "unverified",
+   "bindingVerified": false,
+   "bindingHash": "abcdf01c5a0e148d1f387e3c1af7ab93a93c514592b116f86d7020b5c3c2cd97",
+   "bindingVersion": "1",
+   "recipientDrift": false,
+   "previousPayTo": null
+  },
+  "screening": {
+   "status": "not_detected",
+   "screenedAt": "2026-12-31T16:34:12.000Z",
+   "datasetUpdatedAt": "2026-12-31T16:00:30.000Z",
+   "maxAgeSeconds": 7200,
+   "stale": false,
+   "ofacDatasetHash": "067395a42033cca889fc746155a93f79a566d625c94673ae0e34c12714ceb0f8",
+   "lastFeedSync": 1798732830,
+   "payer": "not_detected",
+   "payTo": "not_detected",
+   "contract": "not_detected",
+   "lookupMs": 14,
+   "threatFeedVersions": [
+    {
+     "source": "ofac_sdn",
+     "datasetHash": "067395a42033cca889fc746155a93f79a566d625c94673ae0e34c12714ceb0f8",
+     "lastFeedSync": 1798732830
+    }
+   ]
+  },
+  "price": {
+   "baselineSampleCount": 0,
+   "baselineMedianAmount": null,
+   "baselineP95Amount": null,
+   "baselineMaxAmount": null,
+   "maxAmount": null
+  },
+  "policy": {
+   "decision": "allow",
+   "policyVersion": "institutional-pre-settlement-v1",
+   "maxAmount": null,
+   "maxPriceMultiplier": 3,
+   "priceAnomalyScore": 0,
+   "failMode": "open",
+   "reasons": [
+    "price_baseline_insufficient",
+    "well_known_unavailable"
+   ]
+  },
+  "evidence": {
+   "riskSnapshotHash": "678c2ca329368cb5a0ab750987100b41ff87b3afc92d3e2ed6752277291d2a57",
+   "engineVersion": "valid8-clearance/1.0.0",
+   "threatFeedVersions": [
+    {
+     "source": "ofac_sdn",
+     "datasetHash": "067395a42033cca889fc746155a93f79a566d625c94673ae0e34c12714ceb0f8",
+     "lastFeedSync": 1798732830
+    }
+   ]
+  },
+  "settlement": {
+   "status": "pre_settlement",
+   "transactionHash": null
+  },
+  "legalDisclaimer": "Valid8 documents automated screening and policy execution using identified data sources and does not certify legal compliance.",
+  "receiptHash": "0xe427f19dd448b6b5f0afa54a7c7c560b79918f0561c7a350c7748397c25f5ea6",
+  "signature": {
+   "algorithm": "Ed25519",
+   "keyId": "v8clr_070800ab3b1ac135",
+   "value": "Z9P2FBbcCMHpSlDNyhUdSkFXMqwCOo96xw7J8AEGBl8oX-dZgt53PVeiRfrFLRuo2dgPw3xySMdVsOgC4eYtCA"
+  }
+ },
+ "receiptV2": {
+  "version": "1",
+  "mode": "receipt_first_eip3009_nonce",
+  "issuer": "https://valid8tion.xyz",
+  "payer": "0x9dd4f35db441de4ad0a23e4862f273ab80737730",
+  "resource": "https://www.pulserank.tech/agent/84532/4",
+  "termsHash": "0xa2109d63e7cdd1d78c237b576032d000c1ea1dd02630acd246f73dbae38b5119",
+  "verdict": "approve",
+  "standing": {
+   "outcome": "pass",
+   "status": "allow",
+   "ofacStatus": "not_detected",
+   "ofacDatasetHash": "067395a42033cca889fc746155a93f79a566d625c94673ae0e34c12714ceb0f8",
+   "screeningStatus": "not_detected",
+   "screeningStale": false
+  },
+  "intentBinding": {
+   "outcome": "pass",
+   "policyVersion": "sha256:f7ab5574a9659b916c83c0066a557546ee5c9c0ff1eecfd07fa84bacefc4cf43",
+   "status": "unverified",
+   "actualHost": "www.pulserank.tech"
+  },
+  "payToProof": {
+   "outcome": "unchecked"
+  },
+  "checkedAt": 1798734852,
+  "expiry": 1798734882,
+  "alg": "Ed25519",
+  "keyId": "v8clr_070800ab3b1ac135",
+  "signature": "0x5f2ceb975ee6468bd0c66a66bbbeeb8a2dd25d06d2e38153ca7413115868ebd94ad4ee1fc6b1df53011bb218ca1256c697f16425bd4ad2a27b39a43af75bb900"
+ },
+ "receiptV2Digest": "0xda8c9de29ec6a8835c055a49cb41cfd2095a96815cf7e3af36ebff19aa957f02"
+}
