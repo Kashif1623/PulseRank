@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { installWagmiMock, wagmiState } from "../helpers/wagmi-mock";
+import { resetSelection, setSelection } from "../../src/v3/selection";
 installWagmiMock();
 mock.module("connectkit", () => ({ ConnectKitButton: () => <button>Connect wallet</button> }));
 
@@ -12,7 +13,7 @@ const { V3_WRITE_CHAINS } = await import("../../src/v3/deployments");
 const { STEPS } = await import("../../src/OnboardingTour");
 
 const app = readFileSync("src/App.tsx", "utf8");
-beforeEach(() => { wagmiState.account = { isConnected: false }; wagmiState.read = undefined; });
+beforeEach(() => { resetSelection(); wagmiState.account = { isConnected: false }; wagmiState.read = undefined; });
 
 describe("the 'Try V3 on testnet' section", () => {
   const out = renderToStaticMarkup(<V3TryBanner />);
@@ -59,6 +60,7 @@ describe("opening the V3 register screen", () => {
     for (const no of ["", "#/a/abc", "#/v3", "#/v3/registerx", "#/agent/7", "/v3/register"]) expect(isV3EntryHash(no)).toBe(false);
   });
   test("coming from the landing page, the Agent tab opens on V3 with Arc Testnet selected and the register form open, even before a wallet is connected", () => {
+    setSelection({ version: "v3", chainId: 5042002 });   // what the app stores when the button is pressed
     const out = renderToStaticMarkup(<AgentVersionSwitch v2={<div id="v2">V2 agent</div>} startOnV3 />);
     expect(out).toContain("You are on V3");
     expect(out).not.toContain('id="v2"');

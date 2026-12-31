@@ -8,6 +8,8 @@ import { DEFAULT_MODE_TIMING, modeWindowLabel } from "../core/heartbeat";
 import { buildTxExplorerUrl } from "../onchain-facts";
 import { T } from "../passport/style";
 import { V3_WRITE_CHAINS, type V3Deployment } from "./deployments";
+import { FaucetLink } from "./FaucetLink";
+import { selectedDeployment, setSelection, useSelection } from "./selection";
 import { useV3Agent, useV3Fund } from "./useV3Funder";
 import { V3ClaimCard } from "./V3ClaimCard";
 import { V3StreamList } from "./V3StreamList";
@@ -122,8 +124,11 @@ function ProposeCard({ d }: { d: V3Deployment }) {
 }
 
 export function V3FunderPanel() {
-  const [chainId, setChainId] = useState(V3_WRITE_CHAINS[0]?.chainId ?? 0);
-  const d = V3_WRITE_CHAINS.find((c) => c.chainId === chainId);
+  // The network is the one shared choice (see selection.ts): the same on every tab, kept for the session.
+  const sel = useSelection();
+  const d = selectedDeployment(sel);
+  const chainId = d?.chainId ?? 0;
+  const setChainId = (id: number) => setSelection({ chainId: id });
   if (!d) return <div className="glass rounded-2xl p-5 text-sm" style={{ color: T.subtle }}>No V3 test deployment is configured.</div>;
   return (
     <div className="space-y-4">
@@ -138,7 +143,7 @@ export function V3FunderPanel() {
             ))}
           </div>
         </div>
-        <p className="text-sm mb-5" style={{ color: T.subtle }}>Escrow test USDC for an agent, keyed by its V3 agent ID, on {d.name}.</p>
+        <p className="text-sm mb-5" style={{ color: T.subtle }}>Escrow test USDC for an agent, keyed by its V3 agent ID, on {d.name}. <FaucetLink className="ml-1" /></p>
         <ProposeCard key={d.chainId} d={d} />
       </div>
       <V3StreamList key={d.chainId} d={d} />

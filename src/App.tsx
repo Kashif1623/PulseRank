@@ -28,7 +28,9 @@ import { useStreamRules, useOwnAgentProfile } from "./singleStream";
 import { useFundStream } from "./useFundStream";
 import { FunderVersionSwitch } from "./FunderVersionSwitch";
 import { AgentVersionSwitch } from "./AgentVersionSwitch";
-import { V3TryBanner, V3_ENTRY_EVENT, isV3EntryHash } from "./V3TryBanner";
+import { V3TryBanner, V3_ENTRY, V3_ENTRY_EVENT, isV3EntryHash } from "./V3TryBanner";
+import { setSelection, useSelection } from "./v3/selection";
+import { footerContracts } from "./v3/footer";
 import { PeachSwapPanel } from "./peach/PeachSwapPanel";
 import { PassportsList } from "./passport/PassportsList";
 import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
@@ -691,7 +693,9 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
 // Quick-fill shortcuts shown above the custom input
 /** Home: V2 Mainnet leaderboard, or the V3 test-network passports. */
 function LeaderboardHome({ setTab }: { setTab: (t: Tab) => void }) {
-  const [net, setNet] = useState<"v2" | "v3">("v2");
+  // The version is one shared choice (v3/selection): leaving this tab and coming back keeps it.
+  const { version: net } = useSelection();
+  const setNet = (version: "v2" | "v3") => setSelection({ version });
   const opts: { id: "v2" | "v3"; label: string }[] = [
     { id: "v2", label: "V2.3 · Arc Mainnet" },
     { id: "v3", label: "V3 Passports · Testnet" },
@@ -1334,17 +1338,18 @@ function AgentPanel() {
 // ── Contract addresses bar ─────────────────────────────────────────────────────
 
 function ContractBar() {
-  const entries = [
-    { label: "Registry", addr: CONTRACTS.registry },
-    { label: "Score",    addr: CONTRACTS.score },
-    { label: "Task",     addr: CONTRACTS.task },
-    { label: "Stream",   addr: CONTRACTS.stream },
-  ];
+  const sel = useSelection();
+  const f = footerContracts(sel, CONTRACTS, "https://explorer.arc.io/address/");
+  const live = f.version === "v2";
   return (
-    <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 px-4 py-3"
-         style={{ borderTop: `1px solid ${T.border}` }}>
-      {entries.map(e => (
-        <a key={e.label} href={`https://explorer.arc.io/address/${e.addr}`}
+    <div className="flex flex-wrap justify-center items-center gap-x-3 gap-y-1.5 px-4 py-3"
+         style={{ borderTop: `1px solid ${T.border}` }} data-footer-version={f.version}>
+      <span className="rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap"
+            style={live ? { background: "rgba(22,163,74,0.10)", color: "#15803d" } : { background: "rgba(245,158,11,0.14)", color: "#b45309" }}>
+        {f.label}
+      </span>
+      {f.entries.map(e => (
+        <a key={e.label} href={e.href}
            target="_blank" rel="noopener noreferrer"
            className="flex items-center gap-1 text-xs transition-colors"
            style={{ color: T.placeholder }}
@@ -1362,7 +1367,11 @@ function ContractBar() {
 // ── Root App ───────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [tab,       setTab]      = useState<Tab>(() => (/^#\/a\//.test(window.location.hash) ? "card" : isV3EntryHash(window.location.hash) ? "agent" : "leaderboard"));
+  const [tab,       setTab]      = useState<Tab>(() => {
+    // A #/v3/register link is a request for V3 on Arc Testnet: store it as the visitor's choice before the first render.
+    if (isV3EntryHash(window.location.hash)) setSelection({ version: "v3", chainId: V3_ENTRY.chainId });
+    return /^#\/a\//.test(window.location.hash) ? "card" : isV3EntryHash(window.location.hash) ? "agent" : "leaderboard";
+  });
   // "Try V3 on testnet": open the Agent tab on V3 / Arc Testnet with the register form. `v3Nonce` remounts the tab for
   // each request; `v3Start` is cleared once the tab has used it, so a later visit to Agent opens V2.3 as before.
   const [v3Start,   setV3Start]  = useState(() => isV3EntryHash(window.location.hash));
@@ -1393,7 +1402,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const open = () => { setV3Start(true); setV3Nonce(n => n + 1); setTab("agent"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    const open = () => { setSelection({ version: "v3", chainId: V3_ENTRY.chainId }); setV3Start(true); setV3Nonce(n => n + 1); setTab("agent"); window.scrollTo({ top: 0, behavior: "smooth" }); };
     const onHash = () => { if (isV3EntryHash(window.location.hash)) open(); };
     window.addEventListener(V3_ENTRY_EVENT, open);
     window.addEventListener("hashchange", onHash);
@@ -1465,7 +1474,7 @@ export default function App() {
 
         <Suspense fallback={null}><AiWidget /></Suspense>
 
-        <div className="flex justify-center pb-5 pt-1">
+        <div className="flex justify-center pb-24 sm:pb-5 pt-1">
           <a href="https://studio.arc.io" target="_blank" rel="noopener noreferrer"
              className="flex items-center gap-1.5 text-xs transition-colors"
              style={{ color: T.placeholder }}

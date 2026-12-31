@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { installWagmiMock, wagmiState } from "../helpers/wagmi-mock";
+import { resetSelection } from "../../src/v3/selection";
 installWagmiMock();
 mock.module("connectkit", () => ({ ConnectKitButton: () => <button>Connect wallet</button> }));
 
 const { FunderVersionSwitch, VersionBadge, VERSION_TEXT } = await import("../../src/FunderVersionSwitch");
 const { V3FunderPanel } = await import("../../src/v3/V3FunderPanel");
 
-beforeEach(() => { wagmiState.account = { isConnected: false }; wagmiState.balance = 25_000_000n; });
+beforeEach(() => { resetSelection(); wagmiState.account = { isConnected: false }; wagmiState.balance = 25_000_000n; });
 
 describe("which version am I on", () => {
   test("the V2.3 badge says live on Arc Mainnet with real USDC", () => {

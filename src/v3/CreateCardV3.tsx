@@ -9,6 +9,7 @@ import { randomNonce } from "../agentCard";
 import { T } from "../passport/style";
 import { CARD3_TYPES, buildCard3, card3Domain, encodeCardLink3, toMessage3 } from "./card3";
 import { V3_WRITE_CHAINS } from "./deployments";
+import { selectedDeployment, setSelection, useSelection } from "./selection";
 import { describeV3Error } from "./write";
 
 const field = "w-full rounded-lg px-3 py-2 text-sm outline-none";
@@ -18,7 +19,9 @@ export function CreateCardV3() {
   const { address, isConnected, chainId: walletChainId } = useAccount();
   const { signTypedDataAsync } = useSignTypedData();
   const { switchChainAsync } = useSwitchChain();
-  const [chainId, setChainId] = useState(V3_WRITE_CHAINS[0]?.chainId ?? 0);
+  const sel = useSelection();
+  const chainId = selectedDeployment(sel)?.chainId ?? 0;
+  const setChainId = (id: number) => setSelection({ chainId: id });
   const [name, setName] = useState("");
   const [uri, setUri] = useState("");
   const [rate, setRate] = useState("0");

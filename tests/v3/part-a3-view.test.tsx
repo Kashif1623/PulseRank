@@ -13,6 +13,7 @@ const { ScannedCardV3 } = await import("../../src/v3/ScannedCardV3");
 const { funderActions, V3_STATUS } = await import("../../src/v3/write");
 const { v3Deployment } = await import("../../src/v3/deployments");
 import type { V3Stream } from "../../src/v3/write";
+import { resetSelection } from "../../src/v3/selection";
 
 const d = v3Deployment(5042002)!;
 const ME = "0x00000000000000000000000000000000000000f1";
@@ -27,7 +28,7 @@ const stream = (over: Partial<V3Stream> = {}): V3Stream => ({
 // getStream's decoded shape (what the list reads), built from the same fixture.
 const raw = (s: V3Stream) => ({ ...s, milestoneTotal: 0n, agentBond: 0n, livenessBps: 10_000, taskId: 0n });
 
-beforeEach(() => { wagmiState.account = { isConnected: false }; wagmiState.contracts = undefined; wagmiState.balance = 25_000_000n; wagmiState.read = undefined; });
+beforeEach(() => { resetSelection(); wagmiState.account = { isConnected: false }; wagmiState.contracts = undefined; wagmiState.balance = 25_000_000n; wagmiState.read = undefined; });
 
 describe("cancel proposal (funder side rules)", () => {
   const as = (s: V3Stream, account: string | undefined) => funderActions(s, { account, nowSec: NOW });

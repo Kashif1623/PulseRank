@@ -3,9 +3,10 @@
  * exactly as before; V3 is a separate test-network flow. The badge always says which one you are on, so a V3 test
  * stream is never mistaken for real money on Arc Mainnet.
  */
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { FlaskConical, ShieldCheck } from "lucide-react";
 import { T } from "./passport/style";
+import { setSelection, useSelection } from "./v3/selection";
 
 export type FunderVersion = "v2" | "v3";
 
@@ -30,9 +31,13 @@ export function VersionBadge({ version }: { version: FunderVersion }) {
   );
 }
 
-/** `v2` is the existing V2.3 panel, untouched; `v3` is only mounted when its tab is open. */
-export function VersionSwitch({ v2, v3, initial = "v2" }: { v2: ReactNode; v3: ReactNode; initial?: FunderVersion }) {
-  const [version, setVersion] = useState<FunderVersion>(initial);
+/**
+ * `v2` is the existing V2.3 panel, untouched; `v3` is only mounted when its tab is open.
+ * The version is one shared choice (see v3/selection): it is the same on every tab and is remembered for the session.
+ */
+export function VersionSwitch({ v2, v3 }: { v2: ReactNode; v3: ReactNode }) {
+  const { version } = useSelection();
+  const setVersion = (v: FunderVersion) => setSelection({ version: v });
   const options: { id: FunderVersion; label: string }[] = [
     { id: "v2", label: "V2.3 · Arc Mainnet" },
     { id: "v3", label: "V3 · Test networks" },

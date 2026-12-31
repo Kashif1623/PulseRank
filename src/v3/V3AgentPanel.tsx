@@ -1,7 +1,7 @@
 // Agent screen, V3 side (test networks only): the agent's streams read through PulsePassportViews, then accept,
 // heartbeat, settle, end early, reclaim a timed-out stream and claim the payout. Registration and the V3 Agent Card
 // are not here yet. The V2.3 Agent screen is a different component and is not touched.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConnectKitButton } from "connectkit";
 import { Loader2, Wallet } from "lucide-react";
 import { formatUnits } from "viem";
@@ -11,6 +11,8 @@ import { T } from "../passport/style";
 import { ActionButton } from "./ActionButton";
 import { claimState, splitRows, type ClaimState } from "./agent";
 import { V3_WRITE_CHAINS, type V3Deployment } from "./deployments";
+import { FaucetLink } from "./FaucetLink";
+import { selectedDeployment, setSelection, useSelection } from "./selection";
 import { useNowSec } from "./useV3Funder";
 import { useAgentAuth, useAgentRows, useOpenStreams, useOwnedAgentIds, usePendingPayout, useV3AgentAction, type AgentRowsResult, type AgentTx } from "./useV3AgentSide";
 import { V3AgentStreamCard } from "./V3AgentStreamCard";
@@ -150,8 +152,15 @@ export interface V3Entry { chainId: number; openRegister: boolean }
 
 export function V3AgentPanel({ entry }: { entry?: V3Entry }) {
   const { isConnected } = useAccount();
-  const [chainId, setChainId] = useState(() => (entry && V3_WRITE_CHAINS.some((c) => c.chainId === entry.chainId) ? entry.chainId : V3_WRITE_CHAINS[0]?.chainId ?? 0));
-  const d = V3_WRITE_CHAINS.find((c) => c.chainId === chainId);
+  // The network is the one shared choice (see selection.ts). The "Try V3" request is remembered for this visit of the
+  // screen: without a wallet it brings the Connect Wallet card into view, and once the wallet connects the register form.
+  const sel = useSelection();
+  const d = selectedDeployment(sel);
+  const chainId = d?.chainId ?? 0;
+  const setChainId = (id: number) => setSelection({ chainId: id });
+  const [asked] = useState(entry);
+  const connectRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (asked?.openRegister && !isConnected) connectRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [asked, isConnected]);
   if (!d) return <div className="glass rounded-2xl p-5 text-sm" style={{ color: T.subtle }}>No V3 test deployment is configured.</div>;
   return (
     <div className="glass rounded-2xl p-5 sm:p-6 space-y-4">
@@ -168,13 +177,14 @@ export function V3AgentPanel({ entry }: { entry?: V3Entry }) {
         </div>
       </div>
       {!isConnected ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl py-8 px-6 text-center" style={{ border: "1.5px dashed rgba(14,165,233,0.35)", background: "rgba(14,165,233,0.06)" }}>
+        <div ref={connectRef} id="v3-connect-card" className="flex flex-col items-center gap-3 rounded-2xl py-8 px-6 text-center" style={{ border: "1.5px dashed rgba(14,165,233,0.35)", background: "rgba(14,165,233,0.06)" }}>
           <Wallet size={18} style={{ color: T.accent }} />
           <p className="text-xs" style={{ color: T.subtle }}>Connect your wallet to manage a V3 agent.</p>
           <ConnectKitButton />
+          <FaucetLink />
         </div>
-      ) : <AgentSide key={d.chainId} d={d} openRegister={entry?.openRegister} />}
-      {!isConnected && <V3RegisterCard key={d.chainId} d={d} defaultOpen focus={entry?.openRegister} />}
+      ) : <AgentSide key={d.chainId} d={d} openRegister={asked?.openRegister} />}
+      {!isConnected && <V3RegisterCard key={d.chainId} d={d} defaultOpen />}
     </div>
   );
 }

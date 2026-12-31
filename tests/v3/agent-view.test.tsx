@@ -12,6 +12,7 @@ const { V3_STATUS } = await import("../../src/v3/write");
 const { v3Deployment } = await import("../../src/v3/deployments");
 import type { AgentSideViewProps } from "../../src/v3/V3AgentPanel";
 import type { V3Stream } from "../../src/v3/write";
+import { resetSelection } from "../../src/v3/selection";
 
 const d = v3Deployment(5042002)!;
 const NOW = 1_800_000_000;
@@ -36,7 +37,7 @@ const html = (over: Partial<AgentSideViewProps> = {}) => { wagmiState.account = 
 const enabled = (out: string, label: string) => out.includes(`aria-label="${label}"`);
 const disabledWith = (out: string, label: string) => out.includes(`aria-label="${label} (unavailable:`);
 
-beforeEach(() => { wagmiState.account = { isConnected: false }; });
+beforeEach(() => { resetSelection(); wagmiState.account = { isConnected: false }; });
 
 describe("agent screen: the owner's view", () => {
   test("names the agent, its owner and payout address, and says the wallet is the owner", () => {

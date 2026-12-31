@@ -25,6 +25,9 @@ export interface V3Deployment {
   usdcDecimals: number;
   /** PulsePassportViews wired to this stream contract: lists one agent's streams (the core has no per-agent index). Absent if not deployed. */
   passportViews?: Address;
+  /** PulseScoreV3 and PulseTaskV3, shown in the page footer with the stream and registry. Absent if the record lacks them. */
+  score?: Address;
+  task?: Address;
 }
 
 interface RawRecord { chainId: number; usdc?: string; contracts: Record<string, string> }
@@ -44,7 +47,8 @@ function build(raw: RawRecord, passport: RawPassport): V3Deployment | null {
   if (raw.usdc && raw.usdc.toLowerCase() !== usdc.address.toLowerCase()) return null;
   // The passport reader counts only if it is wired to this exact stream contract.
   const views = passport.chainId === raw.chainId && passport.core?.toLowerCase() === stream.toLowerCase() ? passport.contracts.PulsePassportViews : undefined;
-  return { chainId: raw.chainId, name: chain.name, stream, registry, usdc: usdc.address as Address, usdcDecimals: usdc.decimals, passportViews: isAddress(views) ? views : undefined };
+  return { chainId: raw.chainId, name: chain.name, stream, registry, usdc: usdc.address as Address, usdcDecimals: usdc.decimals, passportViews: isAddress(views) ? views : undefined,
+    score: isAddress(raw.contracts.PulseScoreV3) ? raw.contracts.PulseScoreV3 : undefined, task: isAddress(raw.contracts.PulseTaskV3) ? raw.contracts.PulseTaskV3 : undefined };
 }
 
 const ALL: [RawRecord, RawPassport][] = [

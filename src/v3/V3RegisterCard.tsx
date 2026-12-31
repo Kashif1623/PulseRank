@@ -6,6 +6,7 @@ import { useAccount } from "wagmi";
 import { buildTxExplorerUrl } from "../onchain-facts";
 import { T } from "../passport/style";
 import type { V3Deployment } from "./deployments";
+import { FaucetLink } from "./FaucetLink";
 import { buildRegistration } from "./registration";
 import { useNameAvailability, useV3Register } from "./useV3Register";
 
@@ -33,7 +34,7 @@ export function V3RegisterCard({ d, onRegistered, defaultOpen, focus }: { d: V3D
     <details ref={ref} id="v3-register" className="rounded-xl p-3" open={defaultOpen} style={{ background: "rgba(255,255,255,0.65)", border: `1px solid ${T.border}` }}>
       <summary className="cursor-pointer min-h-[44px] sm:min-h-0 flex items-center text-sm font-bold" style={{ color: T.ink }}>Register a new V3 agent on {d.name}</summary>
       <form className="space-y-3 mt-3" onSubmit={(e) => { e.preventDefault(); if (built.ok && !taken) void flow.register(built.value); }}>
-        <p className="text-[11px]" style={{ color: T.subtle }}>The connected wallet becomes the agent&apos;s owner. A V3 agent is separate from any V2.3 agent: it gets a new ID on {d.name}. Your wallet will be asked to switch to {d.name} when you register. Test USDC only.</p>
+        <p className="text-[11px]" style={{ color: T.subtle }}>The connected wallet becomes the agent&apos;s owner. A V3 agent is separate from any V2.3 agent: it gets a new ID on {d.name}. Your wallet will be asked to switch to {d.name} when you register. Test USDC only. <FaucetLink className="ml-1" /></p>
         <div>
           <label className={lab} style={{ color: T.subtle }} htmlFor="reg-name">Name</label>
           <input id="reg-name" className={field} style={fieldStyle} placeholder="e.g. my-research-agent" autoCapitalize="none" autoCorrect="off" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
@@ -59,11 +60,12 @@ export function V3RegisterCard({ d, onRegistered, defaultOpen, focus }: { d: V3D
           <p className="text-[11px] mt-1" style={{ color: T.subtle }}>An operator needs a second confirmation after registration.</p>
         </div>
         {!built.ok && touched && <p className="text-xs" style={{ color: T.subtle }}>{built.error}</p>}
-        <button type="submit" disabled={!built.ok || taken || flow.busy} className="w-full min-h-[44px] rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+        <button type="submit" disabled={!address || !built.ok || taken || flow.busy} className="w-full min-h-[44px] rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
           style={{ background: "linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)", color: "#fff" }}>
           {flow.busy && <Loader2 size={15} className="animate-spin" />}
           {flow.phase === "switching" ? "Switching network…" : flow.phase === "registering" ? "Registering…" : flow.phase === "operator" ? "Adding operator…" : "Register agent"}
         </button>
+        {!address && <p className="text-xs font-semibold text-center" role="note" data-register-hint style={{ color: T.amber }}>Connect your wallet to register</p>}
         {flow.error && <p className="text-xs" role="alert" style={{ color: T.red }}>{flow.error}</p>}
         {flow.phase === "done" && flow.result && (
           <div className="rounded-lg px-3 py-2 space-y-1" role="status" style={{ background: "rgba(22,163,74,0.08)", border: "1px solid rgba(22,163,74,0.3)" }}>
