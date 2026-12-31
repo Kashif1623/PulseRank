@@ -28,6 +28,7 @@ import { useStreamRules, useOwnAgentProfile } from "./singleStream";
 import { useFundStream } from "./useFundStream";
 import { FunderVersionSwitch } from "./FunderVersionSwitch";
 import { AgentVersionSwitch } from "./AgentVersionSwitch";
+import { V3TryBanner, V3_ENTRY_EVENT, isV3EntryHash } from "./V3TryBanner";
 import { PeachSwapPanel } from "./peach/PeachSwapPanel";
 import { PassportsList } from "./passport/PassportsList";
 import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
@@ -509,6 +510,10 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="v2-label">
+        <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: "rgba(22,163,74,0.10)", color: "#15803d", border: "1px solid rgba(22,163,74,0.30)" }}>V2.3 on Arc Mainnet</span>
+        <span className="text-[11px]" style={{ color: T.subtle }}>Live protocol, real USDC. These stats, the activity chart and the feed below are V2.3 only.</span>
+      </div>
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {[
           { label: "Agents",   value: agentCountRaw !== undefined ? agentCount.toLocaleString() : "…", icon: <User size={13} style={{ color: T.accent }} /> },
@@ -642,7 +647,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
       <div className="glass rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-2 mb-3">
           <TrendingUp size={13} style={{ color: T.accent }} />
-          <span className="display text-sm font-bold" style={{ color: T.ink }}>Protocol Activity</span>
+          <span className="display text-sm font-bold" style={{ color: T.ink }}>Protocol Activity <span className="text-[11px] font-medium" style={{ color: T.subtle }}>· V2.3 on Arc Mainnet</span></span>
           {/* Next to the title, not at the card's right edge, where the floating AI button sits on phones. */}
           <span className="text-xs mono px-2 py-0.5 rounded-full"
                 style={{ background: "rgba(34,197,94,0.12)", color: "#16a34a" }}>
@@ -656,7 +661,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
       <div className="glass rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-2 mb-3">
           <Activity size={13} style={{ color: T.accentLight }} />
-          <span className="display text-sm font-bold" style={{ color: T.ink }}>Live Event Feed</span>
+          <span className="display text-sm font-bold" style={{ color: T.ink }}>Live Event Feed <span className="text-[11px] font-medium" style={{ color: T.subtle }}>· V2.3 on Arc Mainnet</span></span>
           <span className="text-xs mono px-2 py-0.5 rounded-full"
                 style={{ background: "rgba(14,165,233,0.12)", color: T.accent }}>
             WATCHING
@@ -669,7 +674,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
       {/* The connected wallet's own streams */}
       <div className="glass rounded-2xl p-5">
         <h3 className="display text-sm font-bold mb-3 flex items-center gap-2" style={{ color: T.ink }}>
-          <Clock size={13} style={{ color: T.accent }} /> Your Streams
+          <Clock size={13} style={{ color: T.accent }} /> Your Streams <span className="text-[11px] font-medium" style={{ color: T.subtle }}>· V2.3 on Arc Mainnet</span>
         </h3>
         <GlobalStreamList onEvent={handleStreamEvent} />
       </div>
@@ -684,11 +689,12 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
 function LeaderboardHome({ setTab }: { setTab: (t: Tab) => void }) {
   const [net, setNet] = useState<"v2" | "v3">("v2");
   const opts: { id: "v2" | "v3"; label: string }[] = [
-    { id: "v2", label: "V2 · Arc Mainnet" },
+    { id: "v2", label: "V2.3 · Arc Mainnet" },
     { id: "v3", label: "V3 Passports · Testnet" },
   ];
   return (
     <div className="space-y-3">
+      <V3TryBanner />
       <div role="tablist" aria-label="Network" className="grid grid-cols-2 gap-1 rounded-xl p-1" style={{ background: "rgba(186,230,253,0.35)" }}>
         {opts.map(o => (
           <button key={o.id} role="tab" aria-selected={net === o.id} onClick={() => setNet(o.id)}
@@ -1351,7 +1357,12 @@ function ContractBar() {
 // ── Root App ───────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [tab,       setTab]      = useState<Tab>(() => (/^#\/a\//.test(window.location.hash) ? "card" : "leaderboard"));
+  const [tab,       setTab]      = useState<Tab>(() => (/^#\/a\//.test(window.location.hash) ? "card" : isV3EntryHash(window.location.hash) ? "agent" : "leaderboard"));
+  // "Try V3 on testnet": open the Agent tab on V3 / Arc Testnet with the register form. `v3Nonce` remounts the tab for
+  // each request; `v3Start` is cleared once the tab has used it, so a later visit to Agent opens V2.3 as before.
+  const [v3Start,   setV3Start]  = useState(() => isV3EntryHash(window.location.hash));
+  const [v3Nonce,   setV3Nonce]  = useState(0);
+  const clearV3Start = useCallback(() => setV3Start(false), []);
   const [lang,      setLang]     = useState<Lang>("EN");
   const [splash,    setSplash]   = useState(true);
   const [tourOpen,  setTourOpen] = useState(false);
@@ -1374,6 +1385,14 @@ export default function App() {
     const onHash = () => { if (/^#\/a\//.test(window.location.hash)) setTab("card"); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    const open = () => { setV3Start(true); setV3Nonce(n => n + 1); setTab("agent"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    const onHash = () => { if (isV3EntryHash(window.location.hash)) open(); };
+    window.addEventListener(V3_ENTRY_EVENT, open);
+    window.addEventListener("hashchange", onHash);
+    return () => { window.removeEventListener(V3_ENTRY_EVENT, open); window.removeEventListener("hashchange", onHash); };
   }, []);
 
   // The AI assistant's action buttons ("Open Agent tab") switch tabs through this event.
@@ -1429,7 +1448,7 @@ export default function App() {
           <main className={`flex-1 px-4 pt-5 pb-28 sm:pb-5 mx-auto w-full ${tab === "leaderboard" ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"}`}>
             {tab === "leaderboard" && <LeaderboardHome setTab={setTab} />}
             {tab === "funder"      && <FunderVersionSwitch key={prefill?.nonce ?? 0} v2={<FunderPanel prefill={prefill?.data} />} />}
-            {tab === "agent"       && <AgentVersionSwitch v2={<AgentPanel />} />}
+            {tab === "agent"       && <AgentVersionSwitch key={v3Nonce} v2={<AgentPanel />} startOnV3={v3Start} onStarted={clearV3Start} />}
             {tab === "card"        && <Suspense fallback={null}><AgentCardPanel /></Suspense>}
             {tab === "docs"        && <Suspense fallback={null}><DocsPanel /></Suspense>}
           </main>

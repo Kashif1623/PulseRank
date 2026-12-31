@@ -40,6 +40,8 @@ export interface AgentSideViewProps {
   onTx: (tx: AgentTx) => void;
   /** Called with the new agent id after a registration; the container uses it to switch to that agent. */
   onRegistered?: (agentId: bigint | null) => void;
+  /** Keep the register form open and scroll to it (the visitor came from "Try V3 on testnet"). */
+  openRegister?: boolean;
 }
 
 /** Everything the agent screen shows, from plain props, so it can be rendered and tested without a wallet or a chain. */
@@ -49,7 +51,7 @@ export function AgentSideView(p: AgentSideViewProps) {
   const closed = splitRows(p.rows?.rows ?? []).closed;
   return (
     <div className="space-y-4">
-      <V3RegisterCard d={d} onRegistered={p.onRegistered} defaultOpen={p.ownedIds.length === 0 && !p.ownedLoading} />
+      <V3RegisterCard d={d} onRegistered={p.onRegistered} defaultOpen={p.openRegister || (p.ownedIds.length === 0 && !p.ownedLoading)} focus={p.openRegister} />
       <div>
         <label htmlFor="v3-agent-id" className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: T.subtle }}>Agent ID {p.ownedIds.length > 0 && <span className="normal-case font-normal">· your wallet owns {p.ownedIds.map((i) => `#${i}`).join(", ")}</span>}</label>
         <input id="v3-agent-id" inputMode="numeric" value={p.manual} onChange={(e) => p.onManual(e.target.value)} placeholder={p.ownedIds.length > 0 ? `Using #${p.ownedIds[0]}. Type another ID to switch.` : "Type a V3 agent ID (operators can enter the agent they run)"}
@@ -119,7 +121,7 @@ export function AgentSideView(p: AgentSideViewProps) {
   );
 }
 
-function AgentSide({ d }: { d: V3Deployment }) {
+function AgentSide({ d, openRegister }: { d: V3Deployment; openRegister?: boolean }) {
   const { address } = useAccount();
   const nowSec = useNowSec();
   const [manual, setManual] = useState("");
@@ -139,13 +141,16 @@ function AgentSide({ d }: { d: V3Deployment }) {
   return (
     <AgentSideView d={d} nowSec={nowSec} account={address} manual={manual} onManual={setManual} ownedIds={ownedIds} ownedLoading={owned.isLoading}
       agentId={agentId} auth={auth} rowsLoading={rows.isLoading || open.loading} rowsError={rows.isError} rows={rows.data} streams={open.streams}
-      claim={claim} pending={act.pending} onTx={(tx) => void act.run(tx)} onRegistered={onRegistered} />
+      claim={claim} pending={act.pending} onTx={(tx) => void act.run(tx)} onRegistered={onRegistered} openRegister={openRegister} />
   );
 }
 
-export function V3AgentPanel() {
+/** Where the panel opens: set when the visitor came from "Try V3 on testnet". */
+export interface V3Entry { chainId: number; openRegister: boolean }
+
+export function V3AgentPanel({ entry }: { entry?: V3Entry }) {
   const { isConnected } = useAccount();
-  const [chainId, setChainId] = useState(V3_WRITE_CHAINS[0]?.chainId ?? 0);
+  const [chainId, setChainId] = useState(() => (entry && V3_WRITE_CHAINS.some((c) => c.chainId === entry.chainId) ? entry.chainId : V3_WRITE_CHAINS[0]?.chainId ?? 0));
   const d = V3_WRITE_CHAINS.find((c) => c.chainId === chainId);
   if (!d) return <div className="glass rounded-2xl p-5 text-sm" style={{ color: T.subtle }}>No V3 test deployment is configured.</div>;
   return (
@@ -168,7 +173,8 @@ export function V3AgentPanel() {
           <p className="text-xs" style={{ color: T.subtle }}>Connect your wallet to manage a V3 agent.</p>
           <ConnectKitButton />
         </div>
-      ) : <AgentSide key={d.chainId} d={d} />}
+      ) : <AgentSide key={d.chainId} d={d} openRegister={entry?.openRegister} />}
+      {!isConnected && <V3RegisterCard key={d.chainId} d={d} defaultOpen focus={entry?.openRegister} />}
     </div>
   );
 }

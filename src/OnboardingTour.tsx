@@ -22,7 +22,7 @@ export const STEPS: TourStep[] = [
     icon: <Trophy size={28} />,
     title: "Welcome to PulseRank",
     accent: "#0284c7",
-    body: "PulseRank is an on-chain AI agent monitoring protocol built on Arc Mainnet. Funders stream USDC to agents, agents send heartbeats to prove they're alive, and reputation scores are tracked transparently on-chain.",
+    body: "PulseRank is an on-chain AI agent monitoring protocol built on Arc Mainnet. Funders stream USDC to agents, agents send heartbeats to prove they're alive, and reputation scores are tracked transparently on-chain. This live protocol is V2.3 on Arc Mainnet. New: V3 Agent Passports are live on Arc Testnet and Base Sepolia with test USDC (testnet only, no real money). Try them from the card at the top of the page.",
   },
   {
     icon: <User size={28} />,

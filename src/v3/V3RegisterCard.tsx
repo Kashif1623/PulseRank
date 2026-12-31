@@ -1,6 +1,6 @@
 // Register a V3 agent from the Agent screen (test networks). The wallet that sends this becomes the agent's owner.
 // Optional payout address and operator. The new agent id is shown from the receipt.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { useAccount } from "wagmi";
 import { buildTxExplorerUrl } from "../onchain-facts";
@@ -13,7 +13,10 @@ const field = "w-full rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 foc
 const fieldStyle: React.CSSProperties = { background: "rgba(255,255,255,0.80)", border: `1px solid ${T.border}`, color: T.ink };
 const lab = "block text-xs font-semibold uppercase tracking-wider mb-1.5";
 
-export function V3RegisterCard({ d, onRegistered, defaultOpen }: { d: V3Deployment; onRegistered?: (agentId: bigint | null) => void; defaultOpen?: boolean }) {
+export function V3RegisterCard({ d, onRegistered, defaultOpen, focus }: { d: V3Deployment; onRegistered?: (agentId: bigint | null) => void; defaultOpen?: boolean; focus?: boolean }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  // Arriving from "Try V3 on testnet": bring the form into view.
+  useEffect(() => { if (focus) ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, [focus]);
   const { address } = useAccount();
   const [name, setName] = useState("");
   const [uri, setUri] = useState("");
@@ -27,10 +30,10 @@ export function V3RegisterCard({ d, onRegistered, defaultOpen }: { d: V3Deployme
   const taken = avail.takenBy !== null;
 
   return (
-    <details className="rounded-xl p-3" open={defaultOpen} style={{ background: "rgba(255,255,255,0.65)", border: `1px solid ${T.border}` }}>
+    <details ref={ref} id="v3-register" className="rounded-xl p-3" open={defaultOpen} style={{ background: "rgba(255,255,255,0.65)", border: `1px solid ${T.border}` }}>
       <summary className="cursor-pointer min-h-[44px] sm:min-h-0 flex items-center text-sm font-bold" style={{ color: T.ink }}>Register a new V3 agent on {d.name}</summary>
       <form className="space-y-3 mt-3" onSubmit={(e) => { e.preventDefault(); if (built.ok && !taken) void flow.register(built.value); }}>
-        <p className="text-[11px]" style={{ color: T.subtle }}>The connected wallet becomes the agent&apos;s owner. A V3 agent is separate from any V2.3 agent: it gets a new ID on {d.name}.</p>
+        <p className="text-[11px]" style={{ color: T.subtle }}>The connected wallet becomes the agent&apos;s owner. A V3 agent is separate from any V2.3 agent: it gets a new ID on {d.name}. Your wallet will be asked to switch to {d.name} when you register. Test USDC only.</p>
         <div>
           <label className={lab} style={{ color: T.subtle }} htmlFor="reg-name">Name</label>
           <input id="reg-name" className={field} style={fieldStyle} placeholder="e.g. my-research-agent" autoCapitalize="none" autoCorrect="off" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />

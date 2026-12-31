@@ -31,8 +31,8 @@ export function VersionBadge({ version }: { version: FunderVersion }) {
 }
 
 /** `v2` is the existing V2.3 panel, untouched; `v3` is only mounted when its tab is open. */
-export function VersionSwitch({ v2, v3 }: { v2: ReactNode; v3: ReactNode }) {
-  const [version, setVersion] = useState<FunderVersion>("v2");
+export function VersionSwitch({ v2, v3, initial = "v2" }: { v2: ReactNode; v3: ReactNode; initial?: FunderVersion }) {
+  const [version, setVersion] = useState<FunderVersion>(initial);
   const options: { id: FunderVersion; label: string }[] = [
     { id: "v2", label: "V2.3 · Arc Mainnet" },
     { id: "v3", label: "V3 · Test networks" },
