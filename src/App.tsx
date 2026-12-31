@@ -35,6 +35,7 @@ import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
 import { useAgentLive, type AgentLive } from "./useAgentLive";
 import { DEFAULT_MODE_TIMING, formatSecs, modeWindowLabel, scoringHeartbeats } from "./core/heartbeat";
 import { tierLabel } from "./scoreDisplay";
+import { ScoreVersionTag, ScoreScaleNote } from "./ScoreVersionTag";
 import { sharedWalletNote, walletCounts } from "./sharedWallet";
 
 // ── Chain / contract constants ─────────────────────────────────────────────────
@@ -533,8 +534,8 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
       <div className="glass rounded-2xl overflow-hidden">
         <div className="px-4 py-3 border-b" style={{ borderColor: T.border }}>
           <div className="grid items-center gap-2 text-xs font-semibold uppercase tracking-wider"
-               style={{ gridTemplateColumns: "1.5rem minmax(0,1fr) 4rem 4rem", color: T.subtle }}>
-            <span>#</span><span>Agent</span><span>Score</span><span>Rate</span>
+               style={{ gridTemplateColumns: "1.5rem minmax(0,1fr) 3rem 3rem", color: T.subtle }}>
+            <span>#</span><span>Agent</span><span className="text-right">Score</span><span className="text-right">Rate</span>
           </div>
         </div>
 
@@ -619,7 +620,10 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
                   </span>
                   <AgentStatusBadge live={live.forOwner(a.owner)} />
                 </div>
-                <span className="mono text-xs sm:text-sm font-bold tabular-nums text-right" style={{ color: T.ink }}>{a.score}</span>
+                <span className="flex flex-col items-end gap-0.5">
+                  <span className="mono text-xs sm:text-sm font-bold tabular-nums" style={{ color: T.ink }}>{a.score}</span>
+                  <ScoreVersionTag version="V2.3" />
+                </span>
                 <span className="mono text-[10px] sm:text-xs tabular-nums text-right" style={{ color: T.accentMid }}>
                   {a.success + a.failed > 0 ? `${((a.success / (a.success + a.failed)) * 100).toFixed(0)}%` : "—"}
                 </span>
@@ -704,6 +708,7 @@ function LeaderboardHome({ setTab }: { setTab: (t: Tab) => void }) {
           </button>
         ))}
       </div>
+      <ScoreScaleNote />
       {net === "v2" ? <LeaderboardPanel setTab={setTab} /> : <PassportsList />}
     </div>
   );
@@ -1252,7 +1257,7 @@ function AgentPanel() {
       {/* Reputation score */}
       <div className="glass rounded-2xl p-5">
         <h3 className="display text-sm font-bold mb-3 flex items-center gap-2" style={{ color: T.ink }}>
-          <Shield size={13} style={{ color: T.accentLight }} /> Reputation Score
+          <Shield size={13} style={{ color: T.accentLight }} /> Reputation Score <ScoreVersionTag version="V2.3" />
         </h3>
         {!isConnected ? (
           <WalletGuard message="Connect your wallet to view your reputation score and tier." compact />

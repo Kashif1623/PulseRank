@@ -4,6 +4,7 @@ import { X, Search, GripVertical } from "lucide-react";
 import contractsJson from "./contracts.json";
 import { PulseChat } from "./ai/PulseChat";
 import { useAgentView } from "./agentView";
+import { ScoreVersionTag } from "./ScoreVersionTag";
 
 // ── PulseRank brand avatar (inline SVG, no external asset needed) ─────────────
 function PulseAvatar({ size = 32 }: { size?: number }) {
@@ -258,6 +259,7 @@ function AgentInspector() {
               <span className="text-xs font-semibold" style={{ color: T.muted }}>SCORE</span>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-black tabular-nums" style={{ color: T.ink }}>{score}</span>
+                <ScoreVersionTag version="V2.3" />
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full"
                   style={{ background: `${tierColor[tier ?? ""] ?? T.accent}18`, color: tierColor[tier ?? ""] ?? T.accent }}>
                   {tier}

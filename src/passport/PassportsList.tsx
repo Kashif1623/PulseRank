@@ -10,6 +10,7 @@ import { sharedWalletNote, walletCounts } from "../sharedWallet";
 import { checkWellKnown, loadAgentProfile } from "./metadataFetch";
 import { mapLimit } from "./receipts";
 import { anyCheckable, availableCategories, facetsFromProfile, filterRows, type ListFilter, type RowFacets } from "./listFilter";
+import { ScoreVersionTag } from "../ScoreVersionTag";
 
 function ChainList({ chain }: { chain: PassportChain }) {
   const q = useQuery({
@@ -118,7 +119,10 @@ function ChainList({ chain }: { chain: PassportChain }) {
                   {facets.get(r.agentId.toString())?.categories.length ? ` · ${facets.get(r.agentId.toString())!.categories.join(", ")} (self-declared)` : ""}
                 </span>
               </span>
-              <span className="text-xs font-bold tabular-nums" style={{ color: T.ink }}>{r.scoreInitialized ? r.score : "no score"}</span>
+              <span className="flex flex-col items-end gap-0.5">
+                <span className="text-xs font-bold tabular-nums" style={{ color: T.ink }}>{r.scoreInitialized ? r.score : "no score"}</span>
+                {r.scoreInitialized && <ScoreVersionTag version="V3" />}
+              </span>
               <ChevronRight size={14} color={T.subtle} className="shrink-0" />
             </a>
           </li>

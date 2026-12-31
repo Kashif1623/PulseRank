@@ -251,7 +251,7 @@ export function ActivityChart({ events = [] }: Props) {
         {/* Y-axis label */}
         <text x={PAD.left - 28} y={PAD.top + chartH / 2} textAnchor="middle"
               transform={`rotate(-90, ${PAD.left - 28}, ${PAD.top + chartH / 2})`}
-              fontSize={8} fill={T.subtle}>Score</text>
+              fontSize={8} fill={T.subtle}>Score (V2.3)</text>
       </svg>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 px-1">

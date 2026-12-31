@@ -19,6 +19,7 @@ import type { SybilSignals } from "./sybilSignals";
 
 export { T, box } from "./style";
 import { T, box } from "./style";
+import { ScoreVersionTag } from "../ScoreVersionTag";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const day = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
@@ -116,7 +117,7 @@ export function VerifiedWorkCard({ chain, data, work, evidence, signals }: { cha
             <Metric label="Unique funder wallets" value={work.uniqueClients} proof={coreProof} />
             <Metric
               label="Reputation score"
-              value={score.kind === "uninitialized" ? "None yet" : score.score.toString()}
+              value={score.kind === "uninitialized" ? "None yet" : <span className="inline-flex items-center gap-1.5">{score.score.toString()} <ScoreVersionTag version="V3" /></span>}
               proof={data.snapshot.scoreModule !== "0x0000000000000000000000000000000000000000"
                 ? <Proof href={addressLink(chain.chainId, data.snapshot.scoreModule)}>score contract</Proof> : undefined}
             />
