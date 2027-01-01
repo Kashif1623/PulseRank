@@ -1,14 +1,17 @@
-// Which Valid8 clearance receipts belong to which agent.
+// Which Valid8 clearance receipts belong to an agent.
 //
-// Valid8 has no "list receipts by wallet" endpoint yet (it is planned for a later build). Until then PulseRank keeps a short list of
-// receipt ids per agent here, and every id is fetched and checked on its own. When Valid8 ships a wallet lookup, write one function
-// with the ReceiptLookup shape below and pass it to loadValid8Receipts: nothing else in the app changes.
+// They are found by the agent's own wallets through Valid8's free public lookup (GET /api/x402/clearance/by-wallet), see api.ts.
+// Nothing is listed by hand any more. The lookup is a function with the ReceiptLookup shape, so another source can be swapped in
+// by passing it to loadValid8Receipts.
 
-export interface KnownReceipt {
-  id: string;
-  /** What this receipt is, in plain words, shown with it. */
-  note?: string;
-}
+/** The most receipts shown for one agent. */
+export const MAX_RECEIPTS_PER_AGENT = 10;
+
+/** Valid8 ids look like v8clr_ followed by letters and digits. Anything else is never put in a URL. */
+export const RECEIPT_ID = /^v8clr_[A-Za-z0-9]{8,64}$/;
+
+/** A receipt as the lookup hands it over: its id and the full signed receipt, not yet checked. */
+export interface ReceiptCandidate { id: string; receipt: unknown }
 
 export interface ReceiptLookupContext {
   chainId: number;
@@ -17,28 +20,13 @@ export interface ReceiptLookupContext {
   wallets: readonly string[];
 }
 
-export type ReceiptLookup = (ctx: ReceiptLookupContext) => Promise<readonly KnownReceipt[]>;
+export type ReceiptLookup = (ctx: ReceiptLookupContext) => Promise<readonly ReceiptCandidate[]>;
 
-export const MAX_RECEIPTS_PER_AGENT = 10;
-
-/** Valid8 ids look like v8clr_ followed by hex. Anything else is never put in a URL. */
-export const RECEIPT_ID = /^v8clr_[A-Za-z0-9]{8,64}$/;
-
-/** "chainId:agentId" to the receipts known for that agent. */
-export const VALID8_KNOWN_RECEIPTS: Readonly<Record<string, readonly KnownReceipt[]>> = {
-  // valid8-test-agent on Base Sepolia. Issued by Valid8's free issue call on 2026-12-31 for this wallet as payer. No payment was made.
-  "84532:4": [
-    {
-      id: "v8clr_f7b1606f42e0c8b645e1a334",
-      note: "A demo screening PulseRank requested for this wallet as payer. No payment was made.",
-    },
-  ],
+/**
+ * Plain-words notes PulseRank keeps for receipts it asked for itself, shown with the receipt (by receipt id).
+ * A receipt found by the lookup that is not listed here simply has no note.
+ */
+export const VALID8_RECEIPT_NOTES: Readonly<Record<string, string>> = {
+  // Issued by Valid8's free issue call on 2026-12-31 with valid8-test-agent's wallet as payer. No payment was made.
+  v8clr_f7b1606f42e0c8b645e1a334: "A demo screening PulseRank requested for this wallet as payer. No payment was made.",
 };
-
-export const receiptKey = (chainId: number, agentId: bigint | number | string): string => `${chainId}:${agentId.toString()}`;
-
-/** The lookup in use today: the ids written above. */
-export const lookupConfiguredReceipts: ReceiptLookup = (ctx) =>
-  Promise.resolve(
-    (VALID8_KNOWN_RECEIPTS[receiptKey(ctx.chainId, ctx.agentId)] ?? []).filter((r) => RECEIPT_ID.test(r.id)).slice(0, MAX_RECEIPTS_PER_AGENT),
-  );

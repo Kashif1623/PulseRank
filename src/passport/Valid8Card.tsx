@@ -5,16 +5,17 @@ import { ExternalLink } from "lucide-react";
 import { T, box } from "./style";
 import type { PassportChain } from "./config";
 import { VALID8_TTL_MS } from "../valid8/api";
-import { formatUtc, lifetimeSecs, loadValid8Receipts, type Decision, type SignedReceipt, type Valid8Block } from "../valid8/load";
+import { formatLifetime, formatUtc, loadValid8Receipts, networkLabel, type Decision, type SignedReceipt, type Valid8Block } from "../valid8/load";
 
 export const NO_RECEIPT_TEXT = "No Valid8 receipt";
-export const WALLET_LOOKUP_NOTE = "Wallet lookup is coming from Valid8. Until then, only receipts PulseRank has listed for this agent are checked.";
+export const LOOKUP_NOTE = "Found through Valid8's free public lookup by this agent's owner and payout wallets (newest 10).";
+export const PAYMENT_WINDOW_CLOSED = "payment window closed (by design)";
 
-/** The version-aware note: what kind of data this is. */
+/** The version-aware note: what kind of data this is. Each receipt names the network it was issued for. */
 export function valid8NetworkNote(chain: { name: string; isTestnet: boolean }): string {
   return chain.isTestnet
-    ? `Testnet data: this is a V3 passport on ${chain.name}, a test network. Valid8 documents Base mainnet for clearance receipts and has not confirmed testnet support yet.`
-    : `This is a V3 passport on ${chain.name}. Valid8 documents Base mainnet for clearance receipts.`;
+    ? `Testnet data: this is a V3 passport on ${chain.name}, a test network. Each receipt shows the network it was issued for.`
+    : `This is a V3 passport on ${chain.name}. Each receipt shows the network it was issued for.`;
 }
 
 const short = (s: string) => (s.length > 18 ? `${s.slice(0, 10)}…${s.slice(-4)}` : s);
@@ -29,24 +30,28 @@ const DECISION: Record<Decision, { label: string; tone: "good" | "bad" | "warn" 
   allow: { label: "Cleared: allow", tone: "good" }, deny: { label: "Blocked: deny", tone: "bad" }, review: { label: "Needs review", tone: "warn" },
 };
 
-function ReceiptRow({ r }: { r: SignedReceipt }) {
+function ReceiptRow({ r, chain }: { r: SignedReceipt; chain: { chainId: number } }) {
   const issued = formatUtc(r.issuedAt);
-  const life = lifetimeSecs(r.issuedAt, r.expiresAt);
+  const life = formatLifetime(r.lifetimeSecs);
+  const net = networkLabel(r.network);
+  const elsewhere = r.network !== null && r.network !== `eip155:${chain.chainId}`;
+  const until = formatUtc(r.expiresAt);
   return (
-    <li className="rounded-xl p-3" style={{ background: "rgba(255,255,255,0.7)", border: `1px solid ${T.border}` }}>
-      <div className="flex flex-wrap items-center gap-1.5">
+    <li className="rounded-xl p-3" style={{ background: "rgba(255,255,255,0.7)", border: `1px solid ${T.border}` }} data-valid8-receipt>
+      <p className="text-sm font-semibold" style={{ color: T.ink }}>{issued ? `Verified, issued ${issued}` : "Verified"}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {r.decision && <Pill tone={DECISION[r.decision].tone}>{DECISION[r.decision].label}</Pill>}
         <Pill tone="good">Signature valid</Pill>
-        <Pill tone="neutral">{r.expired ? "Expired" : "Not expired"}</Pill>
       </div>
       <dl className="mt-2 space-y-0.5 text-xs" style={{ color: T.muted }}>
-        {issued && <div>Issued {issued}{life !== null ? `, valid for ${life} seconds` : ""}</div>}
+        {net && <div data-valid8-network={r.network}>Network: {net}{elsewhere ? <span style={{ color: T.subtle }}> (not this passport's network)</span> : null}</div>}
         {r.ofac && <div>Sanctions screening: {r.ofac.replace(/_/g, " ")}</div>}
-        {r.network && <div>Check made for a payment on {r.network}</div>}
       </dl>
       {r.note && <p className="mt-1.5 text-xs" style={{ color: T.muted }}>{r.note}</p>}
-      {r.expired && <p className="mt-1.5 text-[11px]" style={{ color: T.subtle }}>Receipts are valid for about 30 seconds, so a stored one always shows as expired. The signature is still checked in your browser.</p>}
-      <p className="mt-1.5 break-all text-[11px]" style={{ color: T.subtle }}>
+      <p className="mt-1.5 text-[11px]" style={{ color: T.subtle }} data-valid8-window>
+        {life ? `Valid for ${life}` : "Lifetime not stated"} · {r.expired ? PAYMENT_WINDOW_CLOSED : until ? `payment window open until ${until}` : "payment window open"}
+      </p>
+      <p className="mt-1 break-all text-[11px]" style={{ color: T.subtle }}>
         Receipt {short(r.id)}{r.receiptHash ? ` · hash ${short(r.receiptHash)}` : ""}
       </p>
       <a href={r.verifyUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] underline" style={{ color: T.accent }}>
@@ -56,7 +61,7 @@ function ReceiptRow({ r }: { r: SignedReceipt }) {
   );
 }
 
-export function Valid8View({ block, loading, chain }: { block: Valid8Block | undefined; loading: boolean; chain: { name: string; isTestnet: boolean } }) {
+export function Valid8View({ block, loading, chain }: { block: Valid8Block | undefined; loading: boolean; chain: { name: string; isTestnet: boolean; chainId: number } }) {
   return (
     <div className="rounded-2xl p-4" style={box} data-valid8-block>
       <h2 className="text-sm font-semibold" style={{ color: T.ink }}>Valid8 Clearance Receipts</h2>
@@ -66,12 +71,12 @@ export function Valid8View({ block, loading, chain }: { block: Valid8Block | und
       {loading ? (
         <p className="mt-2 text-xs" style={{ color: T.muted }}>Checking Valid8…</p>
       ) : block && block.signed.length > 0 ? (
-        <ul className="mt-3 space-y-2">{block.signed.map((r) => <ReceiptRow key={r.id} r={r} />)}</ul>
+        <ul className="mt-3 space-y-2">{block.signed.map((r) => <ReceiptRow key={r.id} r={r} chain={chain} />)}</ul>
       ) : (
         <p className="mt-2 text-xs" style={{ color: T.muted }}>{NO_RECEIPT_TEXT}</p>
       )}
       <p className="mt-3 text-[11px]" style={{ color: T.subtle }}>{valid8NetworkNote(chain)}</p>
-      <p className="mt-1 text-[11px]" style={{ color: T.subtle }}>{WALLET_LOOKUP_NOTE}</p>
+      <p className="mt-1 text-[11px]" style={{ color: T.subtle }}>{LOOKUP_NOTE}</p>
     </div>
   );
 }
