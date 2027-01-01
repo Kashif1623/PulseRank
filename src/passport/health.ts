@@ -28,7 +28,8 @@ export function pickHealthEndpoint(endpoints: Partial<Record<EndpointKind, unkno
   return null;
 }
 
-export type LiveCheck = { state: "reachable"; ms: number } | { state: "unreachable" };
+/** `via` says who made the request: our server function ("server") or the visitor's own browser ("browser", the fallback). `checkedAt` is an ISO time. */
+export type LiveCheck = { state: "reachable"; ms: number; checkedAt?: string; via?: "server" | "browser" } | { state: "unreachable"; checkedAt?: string; via?: "server" | "browser" };
 export interface LiveDeps { fetchImpl?: typeof fetch; nowMs?: () => number; timeoutMs?: number }
 export const LIVE_TIMEOUT_MS = 5_000;
 
@@ -54,5 +55,37 @@ export async function runLiveCheck(rawUrl: string, deps: LiveDeps = {}): Promise
 }
 
 export function liveCheckText(r: LiveCheck): string {
+  if (r.via === "server") return r.state === "reachable" ? `Website reachable (${r.ms} ms)` : "Website not reachable";
   return r.state === "reachable" ? `Reachable (${r.ms} ms)` : "Unreachable / CORS blocked — verify directly";
+}
+
+/** "Checked 2027-01-01 12:00 UTC", or null when the time is unknown. */
+export function checkedAtText(r: LiveCheck): string | null {
+  const t = r.checkedAt ? Date.parse(r.checkedAt) : NaN;
+  return Number.isFinite(t) ? `Checked ${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC` : null;
+}
+
+export const SITE_CHECK_ENDPOINT = "/api/site-check";
+
+/**
+ * The website check, made by our own server function (it refuses private addresses and limits redirects, time and size, see
+ * api/site-check.ts). When that route is not there (local development, a preview without functions) or does not answer in its
+ * own format, the old browser check runs instead, so the button always works.
+ */
+export async function runSiteCheck(rawUrl: string, deps: LiveDeps & { endpoint?: string; nowIso?: () => string } = {}): Promise<LiveCheck> {
+  const url = liveCheckUrl(rawUrl);
+  const nowIso = deps.nowIso ?? (() => new Date().toISOString());
+  if (!url) return { state: "unreachable", checkedAt: nowIso(), via: "server" };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), (deps.timeoutMs ?? LIVE_TIMEOUT_MS) + 3_000);
+  try {
+    const res = await (deps.fetchImpl ?? fetch)(`${deps.endpoint ?? SITE_CHECK_ENDPOINT}?url=${encodeURIComponent(url)}`, { method: "GET", cache: "no-store", credentials: "same-origin", signal: ctrl.signal });
+    const body = res.ok ? ((await res.json()) as { ok?: unknown; reachable?: unknown; ms?: unknown; checkedAt?: unknown }) : null;
+    if (body && body.ok === true && typeof body.reachable === "boolean") {
+      const checkedAt = typeof body.checkedAt === "string" ? body.checkedAt : nowIso();
+      return body.reachable ? { state: "reachable", ms: typeof body.ms === "number" ? Math.max(0, Math.round(body.ms)) : 0, checkedAt, via: "server" } : { state: "unreachable", checkedAt, via: "server" };
+    }
+  } catch { /* fall through to the browser check */ } finally { clearTimeout(timer); }
+  const r = await runLiveCheck(rawUrl, deps);
+  return { ...r, checkedAt: nowIso(), via: "browser" };
 }

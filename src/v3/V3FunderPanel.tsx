@@ -1,6 +1,6 @@
 // Funder screen, V3 side: propose a stream keyed by agentId on a test network, then manage it (see V3StreamList).
 // Test networks only (Base Sepolia, Arc Testnet). The V2.3 flow on Arc Mainnet is a different component and is not touched.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConnectKitButton } from "connectkit";
 import { ExternalLink, Loader2, Wallet } from "lucide-react";
 import { useAccount } from "wagmi";
@@ -12,6 +12,7 @@ import { FaucetLink } from "./FaucetLink";
 import { selectedDeployment, setSelection, useSelection } from "./selection";
 import { useV3Agent, useV3Fund } from "./useV3Funder";
 import { V3ClaimCard } from "./V3ClaimCard";
+import { clearV3Prefill, durationFields, useV3Prefill, type V3Prefill } from "./prefill";
 import { V3StreamList } from "./V3StreamList";
 import { agentNameFromBytes32 } from "./write";
 
@@ -56,6 +57,25 @@ function ProposeCard({ d }: { d: V3Deployment }) {
   const [durationVal, setDurationVal] = useState("");
   const [unit, setUnit] = useState<Unit>("minutes");
   const durationSecs = Math.round((parseFloat(durationVal) || 0) * UNIT_SECS[unit]);
+
+  // "Stream again" (from the list below) and "Stream to this agent" (from a scanned card) hand their values over here once.
+  const prefill = useV3Prefill();
+  const [applied, setApplied] = useState<V3Prefill | null>(null);
+  if (prefill && prefill !== applied && prefill.chainId === d.chainId) {
+    // Adjusting state while rendering (React's pattern for "a prop changed"), so the form never flashes the old values.
+    setApplied(prefill);
+    setAgentText(prefill.agentId);
+    setAmount(prefill.amount ?? "");
+    setMode(prefill.mode ?? 2);
+    const f = prefill.durationSecs !== undefined ? durationFields(prefill.durationSecs) : { value: "", unit: "minutes" as Unit };
+    setDurationVal(f.value);
+    setUnit(f.unit);
+  }
+  useEffect(() => {
+    if (!prefill || prefill !== applied) return;
+    clearV3Prefill();                                                    // used up: it is applied once
+    document.getElementById("v3-propose")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [prefill, applied]);
 
   const a = useV3Agent(d, agentText);
   const flow = useV3Fund(d, { agentId: a.state === "found" ? a.agentId : null, amount, durationSecs, mode }, () => { setAmount(""); setDurationVal(""); });
@@ -144,7 +164,7 @@ export function V3FunderPanel() {
           </div>
         </div>
         <p className="text-sm mb-5" style={{ color: T.subtle }}>Escrow test USDC for an agent, keyed by its V3 agent ID, on {d.name}. <FaucetLink className="ml-1" /></p>
-        <ProposeCard key={d.chainId} d={d} />
+        <div id="v3-propose"><ProposeCard key={d.chainId} d={d} /></div>
       </div>
       <V3StreamList key={d.chainId} d={d} />
       <V3ClaimCard key={`claim-${d.chainId}`} d={d} />

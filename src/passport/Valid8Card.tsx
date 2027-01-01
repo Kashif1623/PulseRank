@@ -5,7 +5,8 @@ import { ExternalLink } from "lucide-react";
 import { T, box } from "./style";
 import type { PassportChain } from "./config";
 import { VALID8_TTL_MS } from "../valid8/api";
-import { formatLifetime, formatUtc, loadValid8Receipts, networkLabel, type Decision, type SignedReceipt, type Valid8Block } from "../valid8/load";
+import { MATCH_RULE, matchStreams, type MatchStream } from "../valid8/match";
+import { MAX_FUNDER_WALLETS, formatLifetime, formatUtc, loadValid8ForFunders, loadValid8Receipts, networkLabel, type Decision, type SignedReceipt, type Valid8Block } from "../valid8/load";
 
 export const NO_RECEIPT_TEXT = "No Valid8 receipt";
 export const LOOKUP_NOTE = "Found through Valid8's free public lookup by this agent's owner and payout wallets (newest 10).";
@@ -94,4 +95,47 @@ export function useValid8Receipts(chain: PassportChain, agentId: bigint, wallets
 export function Valid8Card({ chain, agentId, owner, payout }: { chain: PassportChain; agentId: bigint; owner: string; payout: string }) {
   const q = useValid8Receipts(chain, agentId, [owner, payout]);
   return <Valid8View block={q.data} loading={q.isLoading} chain={chain} />;
+}
+
+// ── A receipt beside the stream it cleared ──────────────────────────────────────────────────────────────────────────
+
+export const NO_STREAM_RECEIPT_TEXT = "No Valid8 receipt for this stream";
+export { MATCH_RULE };
+
+/** The line under a stream: the matched receipt, or a small muted "No Valid8 receipt for this stream". */
+export function Valid8StreamLine({ receipt, loading }: { receipt: SignedReceipt | undefined; loading: boolean }) {
+  if (receipt) {
+    const issued = formatUtc(receipt.issuedAt);
+    const net = networkLabel(receipt.network);
+    return (
+      <div className="mt-1.5 rounded-lg px-2 py-1.5" style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.25)" }} data-valid8-stream={receipt.id}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold" style={{ color: T.ink }}>Valid8 receipt</span>
+          {receipt.decision && <Pill tone={DECISION[receipt.decision].tone}>{DECISION[receipt.decision].label}</Pill>}
+          <Pill tone="good">Signature valid</Pill>
+        </div>
+        <p className="mt-1 text-[11px]" style={{ color: T.muted }}>
+          {issued ? `Issued ${issued}` : "Issue time unreadable"}{net ? ` · ${net}` : ""} ·{" "}
+          <a href={receipt.verifyUrl} target="_blank" rel="noopener noreferrer" className="underline" style={{ color: T.accent }}>open on Valid8</a>
+        </p>
+      </div>
+    );
+  }
+  return <p className="mt-1 text-[11px]" style={{ color: T.subtle }} data-valid8-stream-none>{loading ? "Checking Valid8…" : NO_STREAM_RECEIPT_TEXT}</p>;
+}
+
+export interface StreamMatches { loading: boolean; byStream: ReadonlyMap<string, SignedReceipt> }
+
+/** Receipts of the streams' funder wallets, matched to each stream by the rule above. Read-only; a failure means no match. */
+export function useValid8StreamMatches(chain: PassportChain | undefined, agentWallets: readonly string[], streams: readonly MatchStream[]): StreamMatches {
+  const funders = [...new Set(streams.map((s) => s.funder.toLowerCase()))].slice(0, MAX_FUNDER_WALLETS);
+  const q = useQuery<SignedReceipt[]>({
+    queryKey: ["valid8-funders", chain?.chainId, ...funders],
+    queryFn: () => loadValid8ForFunders(funders).catch(() => []),
+    staleTime: VALID8_TTL_MS,
+    retry: false,
+    enabled: !!chain && funders.length > 0,
+  });
+  const byStream = q.data && chain ? matchStreams(streams, q.data, agentWallets, chain.chainId) : new Map<string, SignedReceipt>();
+  return { loading: funders.length > 0 && q.isLoading, byStream };
 }

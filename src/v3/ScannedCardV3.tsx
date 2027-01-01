@@ -1,5 +1,7 @@
 // A scanned or pasted V3 Agent Card: checks the signature against that network's registry, shows what it would
 // register, and lets any connected wallet submit it (registerAgentWithSig). Nothing is registered without a tap.
+import { setSelection } from "./selection";
+import { setV3Prefill } from "./prefill";
 import { useEffect, useState } from "react";
 import { ExternalLink, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 import { zeroAddress } from "viem";
@@ -87,7 +89,9 @@ function Checked({ signed, chainId }: { signed: SignedAgentCard3; chainId: numbe
             <a href={`/agent/${d.chainId}/${registeredId}`} className="text-xs underline" style={{ color: T.accent }}>Open the passport</a>
             {reg.result && <a href={buildTxExplorerUrl(d.chainId, reg.result.hash)} target="_blank" rel="noopener noreferrer" className="text-xs underline inline-flex items-center gap-1" style={{ color: T.accent }}>View transaction <ExternalLink size={11} /></a>}
           </div>
-          <p className="text-[11px]" style={{ color: T.subtle }}>To fund this agent, use Funder, V3 · Test networks, {d.name}, and enter agent ID {registeredId.toString()}.</p>
+          <button type="button" data-stream-to-agent onClick={() => { if (setV3Prefill({ chainId: d.chainId, agentId: registeredId.toString() })) { setSelection({ version: "v3", chainId: d.chainId }); window.dispatchEvent(new CustomEvent("pulserank:navigate", { detail: "funder" })); } }}
+            className="min-h-[44px] rounded-xl px-3 text-xs font-semibold" style={{ color: T.accent, background: "rgba(14,165,233,0.08)", border: `1px solid ${T.border}` }}>Stream to this agent</button>
+          <p className="text-[11px]" style={{ color: T.subtle }}>Opens Funder, V3 · Test networks, {d.name}, with agent ID {registeredId.toString()} filled in.</p>
         </div>
       )}
     </>

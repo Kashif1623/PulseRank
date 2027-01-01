@@ -196,7 +196,7 @@ describe("Passport page: Score Evidence", () => {
     expect(el.innerHTML).not.toContain("truncate");
     expect(el.innerHTML).not.toContain("overflow-hidden");
     expect(el.querySelectorAll("dl")[0].querySelectorAll("dt").length).toBe(4);     // the four evidence items
-    expect(el.querySelectorAll("dt").length).toBe(7);                                // plus counterparties, effective record and uptime
+    expect(el.querySelectorAll("dt").length).toBe(8);                                // plus counterparties, effective record, uptime and funder wallets
     act(() => root.unmount());
   });
 

@@ -12,6 +12,9 @@
   "functions": {
     "api/chat.ts": {
       "maxDuration": 20
+    },
+    "api/site-check.ts": {
+      "maxDuration": 15
     }
   }
 }

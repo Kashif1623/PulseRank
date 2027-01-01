@@ -110,7 +110,14 @@ describe("the health check card", () => {
   const realFetch = globalThis.fetch;
   beforeAll(() => {
     Object.assign(globalThis, { window: win, document: win.document, HTMLElement: win.HTMLElement, Node: win.Node, IS_REACT_ACT_ENVIRONMENT: true });
-    globalThis.fetch = (async (u: string) => { fetched.push(u); if (behaviour === "fail") throw new TypeError("Failed to fetch"); return new Response(null); }) as unknown as typeof fetch;
+    globalThis.fetch = (async (u: string) => {
+      // The check is made by our own server function: the page asks /api/site-check and gets a plain JSON answer.
+      const target = u.startsWith("/api/site-check?url=") ? decodeURIComponent(u.slice("/api/site-check?url=".length)) : u;
+      fetched.push(target);
+      if (u.startsWith("/api/site-check")) return new Response(JSON.stringify({ ok: true, reachable: behaviour === "ok", ms: 87, checkedAt: "2027-01-01T12:00:30.000Z", redirects: 0 }), { status: 200 });
+      if (behaviour === "fail") throw new TypeError("Failed to fetch");
+      return new Response(null);
+    }) as unknown as typeof fetch;
   });
   afterAll(() => { globalThis.fetch = realFetch; });
 
@@ -157,20 +164,22 @@ describe("the health check card", () => {
     expect(fetched).toHaveLength(0);                                              // never auto-pings
     m.act(() => m.root.unmount());
   });
-  test("a click makes exactly one request and reports 'Reachable (<ms> ms)'", async () => {
+  test("a click makes exactly one request (to our server function) and reports 'Website reachable (<ms> ms)' with the time checked", async () => {
     fetched.length = 0; behaviour = "ok";
     const m = await mount(WALLET, WALLET, profile({ health: "https://agent.example.com/health" }));
     await m.click();
     expect(fetched).toEqual(["https://agent.example.com/health"]);
-    expect(m.host.textContent).toMatch(/Reachable \(\d+ ms\)/);
+    expect(m.host.textContent).toMatch(/Website reachable \(\d+ ms\)/);
+    expect(m.host.textContent).toContain("Checked 2027-01-01 12:00 UTC");
     m.act(() => m.root.unmount());
   });
-  test("a blocked or failed request is 'Unreachable / CORS blocked — verify directly'", async () => {
+  test("a site that does not answer is 'Website not reachable', with the time checked", async () => {
     fetched.length = 0; behaviour = "fail";
     const m = await mount(WALLET, WALLET, profile({ a2a: "https://a2a.example.com/card" }));
     await m.click();
     expect(fetched).toEqual(["https://a2a.example.com/card"]);
-    expect(m.host.textContent).toContain("Unreachable / CORS blocked — verify directly");
+    expect(m.host.textContent).toContain("Website not reachable");
+    expect(m.host.textContent).toContain("Checked 2027-01-01 12:00 UTC");
     m.act(() => m.root.unmount());
     behaviour = "ok";
   });

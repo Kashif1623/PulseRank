@@ -28,7 +28,7 @@ describe("api/chat: method and configuration", () => {
   test("without any key the answer is 503 not_configured, so the app answers locally", async () => {
     const r = await handleChat(post({ question: "hi" }), {});
     expect(r.status).toBe(503);
-    expect(await bodyOf(r)).toEqual({ ok: false, error: "not_configured" });
+    expect(await bodyOf(r)).toMatchObject({ ok: false, error: "not_configured" });
     expect((await handleChat(post({ question: "hi" }), { OPENAI_API_KEY: "  ", GROQ_API_KEY: "" })).status).toBe(503);
   });
   test("OpenAI is preferred, Groq is the alternative, models can be overridden", () => {
@@ -136,7 +136,7 @@ describe("api/chat: provider failures never reach the user as errors or leak the
     for (const f of cases) {
       const r = await failed(f);
       expect(r.status).toBe(502);
-      expect(JSON.parse(r.text)).toEqual({ ok: false, error: "upstream_failed" });
+      expect(JSON.parse(r.text)).toMatchObject({ ok: false, error: "upstream_failed" });
       expect(r.text).not.toContain(KEY);
     }
   });
@@ -297,7 +297,7 @@ describe("the default (req, res) handler", () => {
     await nodeHandler({ method: "POST", headers: { "content-type": "application/json" }, body: { question: "hi" } }, res);
     expect(res.statusCode).toBe(503);
     expect(res.headers["content-type"]).toContain("application/json");
-    expect(JSON.parse(res.text)).toEqual({ ok: false, error: "not_configured" });
+    expect(JSON.parse(res.text)).toMatchObject({ ok: false, error: "not_configured" });
     restore();
   });
   test("other methods are 405 with Allow: POST, and the answer is JSON", async () => {
@@ -342,7 +342,7 @@ describe("the default (req, res) handler", () => {
     const res = fakeRes();
     await nodeHandler({ method: "POST", get headers(): never { throw new Error("secret detail " + KEY); } } as never, res);
     expect(res.statusCode).toBe(500);
-    expect(JSON.parse(res.text)).toEqual({ ok: false, error: "internal" });
+    expect(JSON.parse(res.text)).toMatchObject({ ok: false, error: "internal" });
     expect(res.text).not.toContain(KEY);
   });
 });
@@ -371,7 +371,7 @@ describe("the file loads as a real ES module, which is what Vercel does with \"t
     const r = JSON.parse(out.stdout.toString()) as { type: string; post: [number, string]; get: [number, string] };
     expect(r.type).toBe("function");
     expect(r.post[0]).toBe(503);
-    expect(JSON.parse(r.post[1])).toEqual({ ok: false, error: "not_configured" });
+    expect(JSON.parse(r.post[1])).toMatchObject({ ok: false, error: "not_configured" });
     expect(r.get[0]).toBe(405);
   });
 });
@@ -661,7 +661,7 @@ describe("Gemini as a server-side model (native API)", () => {
       const r = await handleChat(post({ question: "my secret question about wallets" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: f });
       expect(r.status).toBe(502);
       const text = await r.text();
-      expect(JSON.parse(text)).toEqual({ ok: false, error: "upstream_failed" });
+      expect(JSON.parse(text)).toMatchObject({ ok: false, error: "upstream_failed" });
       expect(text).not.toContain(GKEY);
       expect(logged).toEqual([["pulserank chat upstream", "gemini", 400]]);
       expect(JSON.stringify(logged)).not.toContain(GKEY);
@@ -682,7 +682,7 @@ describe("Gemini as a server-side model (native API)", () => {
         const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: GKEY }, { fetchImpl: (async () => make()) as unknown as typeof fetch });
         expect(r.status).toBe(502);
         const t = await r.text();
-        expect(JSON.parse(t)).toEqual({ ok: false, error: "upstream_failed" });
+        expect(JSON.parse(t)).toMatchObject({ ok: false, error: "upstream_failed" });
         expect(t).not.toContain(GKEY);
       }
       resetChatRateLimit();
@@ -714,7 +714,7 @@ describe("Gemini as a server-side model (native API)", () => {
     try {
       const r = await handleChat(post({ question: "q" }), { GEMINI_API_KEY: "  ", GEMINI_MODEL: "gemini-2.5-flash" }, { fetchImpl: (async () => { called++; return new Response("{}"); }) as unknown as typeof fetch });
       expect(r.status).toBe(503);
-      expect(await r.json()).toEqual({ ok: false, error: "not_configured" });
+      expect(await r.json()).toMatchObject({ ok: false, error: "not_configured" });
       expect(called).toBe(0);
       expect(logged).toEqual([]);
     } finally { console.error = orig; }

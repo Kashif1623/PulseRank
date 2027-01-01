@@ -143,7 +143,7 @@ describe("printing", () => {
   });
   test("the strip sits under the score, on both the new-agent and the established layout", () => {
     const src = readFileSync("src/passport/PassportSections.tsx", "utf8");
-    expect(src.match(/<ScoreEvidenceStrip evidence=\{evidence\} signals=\{signals\} \/>/g)?.length).toBe(2);
+    expect(src.match(/<ScoreEvidenceStrip evidence=\{evidence\} signals=\{signals\} funders=\{funders\} \/>/g)?.length).toBe(2);
     expect(src.indexOf('label="Reputation score"')).toBeLessThan(src.lastIndexOf("<ScoreEvidenceStrip"));
   });
 });

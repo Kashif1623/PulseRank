@@ -3,6 +3,8 @@
 import { T } from "./style";
 import { evidenceView, signalsView, type DisputeTone, type SampleTone } from "./evidenceDisplay";
 import type { ScoreEvidence } from "./scoreEvidence";
+import { FUNDER_SIGNAL_NOTE, funderSignalsView } from "./freshFunders";
+import type { FunderState } from "./useFunderSignals";
 import type { SybilSignals } from "./sybilSignals";
 
 const SAMPLE_STYLE: Record<SampleTone, { bg: string; fg: string }> = {
@@ -31,7 +33,7 @@ function Row({ caption, value, note }: { caption: string; value: string; note: s
   );
 }
 
-export function ScoreEvidenceStrip({ evidence, signals }: { evidence: ScoreEvidence; signals?: SybilSignals }) {
+export function ScoreEvidenceStrip({ evidence, signals, funders }: { evidence: ScoreEvidence; signals?: SybilSignals; funders?: FunderState }) {
   const v = evidenceView(evidence);
   const sig = signals ? signalsView(signals) : null;
   const sty = SAMPLE_STYLE[v.sampleTone];
@@ -58,6 +60,9 @@ export function ScoreEvidenceStrip({ evidence, signals }: { evidence: ScoreEvide
             <Row caption="Counterparty diversity" value={sig.counterparties} note={sig.counterpartyNote} />
             {sig.decay && <Row caption="Effective record" value={sig.decay} note={sig.decayNote} />}
             <Row caption="Endpoint uptime" value={sig.uptime} note={sig.uptimeNote} />
+            {funders && (funders.state === "loading"
+              ? <Row caption="Funder wallets" value="Checking the funder wallets…" note="" />
+              : <Row caption="Funder wallets" value={funderSignalsView(funders.signals).headline} note={`${funderSignalsView(funders.signals).detail} ${FUNDER_SIGNAL_NOTE}`} />)}
           </dl>
           <p className="mt-2 text-[11px]" style={{ color: T.subtle }}>Informational only: these signals never change the onchain score. A second wallet the agent controls looks like a client and cannot be detected.</p>
         </div>

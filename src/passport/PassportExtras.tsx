@@ -4,7 +4,7 @@ import { ExternalLink, HeartPulse } from "lucide-react";
 import { T, box } from "./style";
 import { aevumCheckUrl, fetchAevumRecord, formatHitRate, AEVUM_TTL_MS, type AevumRecord } from "./aevum";
 import { CLIENT_WORDS, countsText, pillText, type Concentration } from "./concentration";
-import { liveCheckText, pickHealthEndpoint, runLiveCheck, walletHealth, type LiveCheck } from "./health";
+import { checkedAtText, liveCheckText, pickHealthEndpoint, runSiteCheck, walletHealth, type LiveCheck } from "./health";
 import type { AgentProfile } from "./metadataFetch";
 
 const short = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -95,7 +95,7 @@ export function HealthCard({ owner, payout, profile, onChecked }: { owner: strin
   const run = async () => {
     if (!endpoint || result === "running") return;
     setResult("running");
-    const r = await runLiveCheck(endpoint.url);
+    const r = await runSiteCheck(endpoint.url);
     setResult(r);
     onChecked?.(r);
   };
@@ -122,14 +122,14 @@ export function HealthCard({ owner, payout, profile, onChecked }: { owner: strin
                 <button type="button" onClick={() => { void run(); }} disabled={result === "running"} className="mt-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold disabled:opacity-60"
                   style={{ background: "rgba(14,165,233,0.12)", color: T.accent }}>{result === "running" ? "Checking…" : "Run live check"}</button>
                 {result && result !== "running" && (
-                  <span className="mt-1 block text-[11px]" style={{ color: result.state === "reachable" ? "#047857" : "#b45309" }}>{liveCheckText(result)}</span>
+                  <span className="mt-1 block text-[11px]" style={{ color: result.state === "reachable" ? "#047857" : "#b45309" }} data-site-check>{liveCheckText(result)}{checkedAtText(result) ? <span className="block" style={{ color: T.subtle }}>{checkedAtText(result)}</span> : null}</span>
                 )}
               </>
             ) : <span style={{ color: T.subtle }}>None declared (https only)</span>}
           </dd>
         </div>
       </dl>
-      {endpoint && <p className="mt-2 text-[11px]" style={{ color: T.subtle }}>Only runs when you press the button. "Reachable" means the server answered; browsers hide the status code.</p>}
+      {endpoint && <p className="mt-2 text-[11px]" style={{ color: T.subtle }}>Only runs when you press the button. PulseRank's own server makes the request. "Reachable" means the site answered without a server error.</p>}
     </div>
   );
 }

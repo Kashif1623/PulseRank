@@ -4,7 +4,7 @@
 // without a file extension, and that made the previous two-file version fail with FUNCTION_INVOCATION_FAILED.
 // It uses the classic (req, res) handler, which every Vercel Node runtime understands.
 //
-// Set OPENAI_API_KEY or GROQ_API_KEY in the Vercel project settings (server side only, never a VITE_ variable).
+// Set NIPUX_API_KEY (Nipux Blitz-1), OPENAI_API_KEY, GROQ_API_KEY or GEMINI_API_KEY in the Vercel project settings (server side only, never a VITE_ variable).
 // Without a key this answers a clean JSON 503 and the app falls back to its built-in assistant by itself.
 export const MAX_BODY_BYTES = 32_768;           // room for 8 history messages of Urdu text (2 to 3 bytes a letter) plus the page data
 export const MAX_HISTORY = 8;                   // the last 8 earlier messages are remembered
@@ -15,14 +15,23 @@ export const MAX_ANSWER = 2_000;
 export const UPSTREAM_TIMEOUT_MS = 12_000;
 export const RATE_LIMIT_PER_MINUTE = 12;
 
-export interface ChatEnv { OPENAI_API_KEY?: string; GROQ_API_KEY?: string; GEMINI_API_KEY?: string; OPENAI_MODEL?: string; GROQ_MODEL?: string; GEMINI_MODEL?: string }
-export interface Provider { name: "openai" | "groq" | "gemini"; url: string; key: string; model: string }
+export interface ChatEnv { NIPUX_API_KEY?: string; NIPUX_MODEL?: string; OPENAI_API_KEY?: string; GROQ_API_KEY?: string; GEMINI_API_KEY?: string; OPENAI_MODEL?: string; GROQ_MODEL?: string; GEMINI_MODEL?: string }
+export interface Provider { name: "nipux" | "openai" | "groq" | "gemini"; url: string; key: string; model: string }
 
 /** Google's native Gemini API (`generateContent`). The key goes in the `x-goog-api-key` header, never in the URL. */
 export const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 export function geminiEndpoint(model: string): string { return `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`; }
 
+/** Nipux Blitz-1 speaks the OpenAI chat format. The base URL is fixed here, so the key can never be sent anywhere else. */
+export const NIPUX_BASE = "https://api.nipux.com/v1";
+export const NIPUX_MODEL = "blitz-1";
+
+/** What a visitor may read when the assistant cannot use the model. The app then answers with its built-in assistant. */
+export const FRIENDLY_FALLBACK = "The AI service is busy or not set up right now, so the built-in PulseRank assistant is answering instead.";
+
 export function pickProvider(env: ChatEnv): Provider | null {
+  const nipux = env.NIPUX_API_KEY?.trim();
+  if (nipux) return { name: "nipux", url: `${NIPUX_BASE}/chat/completions`, key: nipux, model: env.NIPUX_MODEL?.trim() || NIPUX_MODEL };
   const openai = env.OPENAI_API_KEY?.trim();
   if (openai) return { name: "openai", url: "https://api.openai.com/v1/chat/completions", key: openai, model: env.OPENAI_MODEL?.trim() || "gpt-4o-mini" };
   const groq = env.GROQ_API_KEY?.trim();
@@ -199,7 +208,7 @@ export async function handleChat(req: Request, env: ChatEnv, deps: ChatDeps = {}
   if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, { allow: "POST" });
 
   const provider = pickProvider(env);
-  if (!provider) return json(503, { ok: false, error: "not_configured" });        // the app then answers locally
+  if (!provider) return json(503, { ok: false, error: "not_configured", message: FRIENDLY_FALLBACK });        // the app then answers locally
 
   if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) return json(415, { ok: false, error: "unsupported_media_type" });
   const declared = Number(req.headers.get("content-length") ?? "0");
@@ -209,7 +218,7 @@ export async function handleChat(req: Request, env: ChatEnv, deps: ChatDeps = {}
   const now = (deps.now ?? Date.now)();
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "anon";
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= RATE_LIMIT_PER_MINUTE) return json(429, { ok: false, error: "rate_limited" }, { "retry-after": "30" });
+  if (recent.length >= RATE_LIMIT_PER_MINUTE) return json(429, { ok: false, error: "rate_limited", message: "You are asking quickly. Please wait a little, the built-in assistant can still answer." }, { "retry-after": "30" });
   recent.push(now);
   hits.set(ip, recent);
 
@@ -236,13 +245,13 @@ export async function handleChat(req: Request, env: ChatEnv, deps: ChatDeps = {}
     const res = await (deps.fetchImpl ?? fetch)(up.url, { method: "POST", signal: ctl.signal, headers: up.headers, body: up.body });
     if (!res.ok) {
       console.error("pulserank chat upstream", provider.name, res.status);        // only the provider and the status: never the key or what the person wrote
-      return json(502, { ok: false, error: "upstream_failed" });
+      return json(502, { ok: false, error: "upstream_failed", message: FRIENDLY_FALLBACK });
     }
     const answer = sanitizeText(extractAnswer(provider, await res.json()), MAX_ANSWER);
-    if (!answer) return json(502, { ok: false, error: "upstream_failed" });
+    if (!answer) return json(502, { ok: false, error: "upstream_failed", message: FRIENDLY_FALLBACK });
     return json(200, { ok: true, answer, provider: provider.name });
   } catch {
-    return json(502, { ok: false, error: "upstream_failed" });                    // never echo the upstream error or the key
+    return json(502, { ok: false, error: "upstream_failed", message: FRIENDLY_FALLBACK });                    // never echo the upstream error or the key
   } finally {
     clearTimeout(timer);
   }

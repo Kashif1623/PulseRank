@@ -22,6 +22,9 @@ export interface SignedReceipt {
   keyId: string | null;
   /** The receipt's own network, as signed (for example eip155:8453). Never relabelled. */
   network: string | null;
+  /** The wallet that would pay, and the wallet that would be paid, as signed in the receipt (lower case). */
+  payer: string | null;
+  payTo: string | null;
   ofac: string | null;
   verifyUrl: string;
 }
@@ -56,6 +59,8 @@ export function describeSigned(id: string, receipt: Rec, keyId: string | null, n
     expired: isReceiptExpired(expiresAt, nowMs),
     keyId,
     network: str(payment?.network),
+    payer: str(payment?.payer)?.toLowerCase() ?? null,
+    payTo: str(payment?.payTo)?.toLowerCase() ?? null,
     ofac: str(standing?.ofacStatus),
     verifyUrl: receiptVerifyUrl(id),
   };
@@ -100,26 +105,16 @@ function issuedMs(c: ReceiptCandidate): number {
   return Number.isFinite(t) ? t : 0;
 }
 
-export async function loadValid8Receipts(ctx: LoadContext, deps: LoadDeps = {}): Promise<Valid8Block> {
-  let found: readonly ReceiptCandidate[] = [];
-  try { found = await (deps.lookup ?? ((c) => lookupByWallet(c, deps)))({ chainId: ctx.chainId, agentId: ctx.agentId, wallets: ctx.wallets }); } catch { found = []; }
-
-  // One entry per receipt (the owner's and the payout wallet's answers can overlap), newest first, at most 10 per agent.
-  const seen = new Set<string>();
-  const unique = found.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
-  const candidates = unique.map((c, i) => ({ c, i })).sort((x, y) => issuedMs(y.c) - issuedMs(x.c) || x.i - y.i).map((x) => x.c).slice(0, MAX_RECEIPTS_PER_AGENT);
-  if (candidates.length === 0) return { items: [], signed: [], checked: 0 };
-
-  const wallets = new Set(ctx.wallets.map((w) => w.toLowerCase()));
+/** Checks each candidate's signature here and that its payer is one of `payers`. Anything that fails is a "none" item, never an error. */
+async function verifyCandidates(candidates: readonly ReceiptCandidate[], payers: ReadonlySet<string>, deps: LoadDeps): Promise<ReceiptItem[]> {
   const now = deps.now ?? Date.now;
   const jwks = await fetchJwks(deps);
-
-  const items = candidates.map((c): ReceiptItem => {
+  return candidates.map((c): ReceiptItem => {
     try {
       const receipt = rec(c.receipt);
       if (!receipt || receipt.receiptId !== c.id) return { status: "none", id: c.id, reason: "not_found" };
       const payer = payerOf(receipt);
-      if (!payer || !wallets.has(payer)) return { status: "none", id: c.id, reason: "wrong_wallet" };
+      if (!payer || !payers.has(payer)) return { status: "none", id: c.id, reason: "wrong_wallet" };
       if (!jwks) return { status: "none", id: c.id, reason: "key_unavailable" };
       const check = verifyClearanceSignature(receipt, jwks);
       if (!check.valid) return { status: "none", id: c.id, reason: check.reason === "key_not_published" ? "key_unavailable" : "bad_signature" };
@@ -128,6 +123,47 @@ export async function loadValid8Receipts(ctx: LoadContext, deps: LoadDeps = {}):
       return { status: "none", id: c.id, reason: "unavailable" };
     }
   });
+}
+
+/** One entry per receipt, newest first by the receipt's own issue time. */
+function dedupeNewest(found: readonly ReceiptCandidate[]): ReceiptCandidate[] {
+  const seen = new Set<string>();
+  const unique = found.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+  return unique.map((c, i) => ({ c, i })).sort((x, y) => issuedMs(y.c) - issuedMs(x.c) || x.i - y.i).map((x) => x.c);
+}
+
+export async function loadValid8Receipts(ctx: LoadContext, deps: LoadDeps = {}): Promise<Valid8Block> {
+  let found: readonly ReceiptCandidate[] = [];
+  try { found = await (deps.lookup ?? ((c) => lookupByWallet(c, deps)))({ chainId: ctx.chainId, agentId: ctx.agentId, wallets: ctx.wallets }); } catch { found = []; }
+
+  // One entry per receipt (the owner's and the payout wallet's answers can overlap), newest first, at most 10 per agent.
+  const candidates = dedupeNewest(found).slice(0, MAX_RECEIPTS_PER_AGENT);
+  if (candidates.length === 0) return { items: [], signed: [], checked: 0 };
+
+  const items = await verifyCandidates(candidates, new Set(ctx.wallets.map((w) => w.toLowerCase())), deps);
   const signed = items.filter((i): i is SignedReceipt => i.status === "signed");
   return { items, signed, checked: items.length };
+}
+
+/** Funder wallets asked per passport: the lookup is rate limited per IP, so only the newest streams' funders are used. */
+export const MAX_FUNDER_WALLETS = 8;
+
+/**
+ * Receipts where one of these funder wallets is the payer, checked here like any other receipt. At most 10 per wallet, newest first.
+ * Used to put a receipt beside the stream it cleared. A failed lookup or an unreadable receipt simply gives no receipt.
+ */
+export async function loadValid8ForFunders(funders: readonly string[], deps: LoadDeps = {}): Promise<SignedReceipt[]> {
+  const wallets = [...new Set(funders.filter((w) => /^0x[0-9a-fA-F]{40}$/.test(w)).map((w) => w.toLowerCase()))].slice(0, MAX_FUNDER_WALLETS);
+  if (wallets.length === 0) return [];
+  let found: readonly ReceiptCandidate[] = [];
+  try { found = await (deps.lookup ?? ((c) => lookupByWallet(c, deps)))({ chainId: 0, agentId: 0n, wallets }); } catch { found = []; }
+  const candidates = dedupeNewest(found);
+  if (candidates.length === 0) return [];
+  const items = await verifyCandidates(candidates, new Set(wallets), deps);
+  const perWallet = new Map<string, number>();
+  return items.filter((i): i is SignedReceipt => i.status === "signed").filter((r) => {
+    const n = (perWallet.get(r.payer ?? "") ?? 0) + 1;
+    perWallet.set(r.payer ?? "", n);
+    return n <= MAX_RECEIPTS_PER_AGENT;
+  });
 }

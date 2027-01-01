@@ -9,7 +9,10 @@ import { computeScoreEvidence } from "./scoreEvidence";
 import { computeSybilSignals } from "./sybilSignals";
 import { isTestAgent } from "./testAgents";
 import { AevumCard, ConcentrationCard, HealthCard, useAevumRecord } from "./PassportExtras";
-import { Valid8Card } from "./Valid8Card";
+import { Valid8Card, useValid8StreamMatches } from "./Valid8Card";
+import { OwnershipCard } from "./OwnershipCard";
+import { useFunderSignals } from "./useFunderSignals";
+import { domainToCheck } from "./metadata";
 import { setViewContext } from "../ai/viewContext";
 import { AiWidget } from "../AiWidget";
 import { passportUrl } from "./proofLinks";
@@ -57,6 +60,9 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
   // "Now" for relative times is read once when the page opens, so rendering stays pure.
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
   const work = useMemo(() => (data ? computeVerifiedWork(data.rows) : null), [data]);
+  const agentWallets = useMemo(() => (data ? [data.snapshot.owner, data.snapshot.payout] : []), [data]);
+  const funderSignals = useFunderSignals(chain?.chainId, data?.rows, agentWallets);
+  const valid8Streams = useValid8StreamMatches(chain, agentWallets, useMemo(() => (work?.rows ?? []).map((c) => ({ streamId: c.row.streamId, funder: c.row.funder, startTime: c.row.startTime })), [work]));
   // Every "Run live check" the person pressed during this visit, oldest first. Nothing is stored or guessed: with none, response
   // time reads "Not checked" and uptime reads "No uptime checks yet".
   const [healthChecks, setHealthChecks] = useState<LiveCheck[]>([]);
@@ -127,14 +133,15 @@ export function PassportPage({ chainId, agentId }: { chainId: number; agentId: b
     <Shell>
       <HeaderCard chain={chain} data={data} nowSec={nowSec} />
       <ProfileCard loading={profile.isLoading} profile={profile.data} rawUri={data.snapshot.profileURI} />
+      <OwnershipCard chain={chain} agentId={agentId} owner={data.snapshot.owner} origin={profile.data?.status === "ok" ? domainToCheck(profile.data.data) : null} />
       <div className="rounded-2xl p-4" style={box}>
         <PassportQr url={url} label={`${agentName(data.snapshot.name)}-${chain.chainId}-${agentId.toString()}`} />
         <p className="mt-2 text-center text-[11px]" style={{ color: T.subtle }}>Scan to open this live passport. The code holds only the link.</p>
       </div>
-      <VerifiedWorkCard chain={chain} data={data} work={work} evidence={evidence ?? undefined} signals={signals ?? undefined} />
+      <VerifiedWorkCard chain={chain} data={data} work={work} evidence={evidence ?? undefined} signals={signals ?? undefined} funders={funderSignals} />
       <ConcentrationCard c={concentration} />
       <ExcludedCard work={work} />
-      <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data, evidence ?? undefined)} readAtBlock={data.blockNumber} />
+      <StreamsCard chain={chain} work={work} complete={data.complete} ctx={receiptContext(chain, data, evidence ?? undefined)} readAtBlock={data.blockNumber} valid8={valid8Streams} />
       <RegistryCard chain={chain} snapshot={data.snapshot} query={registry} />
       <HealthCard owner={data.snapshot.owner} payout={data.snapshot.payout} profile={profile.data} onChecked={addCheck} />
       <AevumCard wallet={data.snapshot.owner} />

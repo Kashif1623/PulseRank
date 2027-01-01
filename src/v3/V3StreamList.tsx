@@ -11,6 +11,7 @@ import { useNowSec, useV3FunderStreams, useV3StreamAction, V3_SCAN_LIMIT, type S
 import { activeElapsedSecs, funderActions, v3StatusLabel, V3_STATUS, type V3Stream } from "./write";
 import { formatSecs } from "../core/heartbeat";
 import { StreamVersionTag } from "../StreamVersionTag";
+import { setV3Prefill } from "./prefill";
 
 const MODE_NAME: Record<number, string> = { 1: "Strict", 2: "Normal", 3: "Relaxed" };
 const STATUS_TONE: Record<number, string> = { 0: T.amber, 1: T.green, 2: T.amber, 3: T.subtle, 4: T.red, 5: T.subtle };
@@ -35,6 +36,10 @@ function StreamRow({ d, s, nowSec, onAction, pendingAction }: { d: V3Deployment;
         <ActionButton label="Resume" check={acts.unpause} busy={pendingAction === "unpauseStream"} onClick={() => onAction("unpauseStream", s.id)} />
         <ActionButton label="Settle" primary check={acts.settle} busy={pendingAction === "settleStream"} onClick={() => onAction("settleStream", s.id)} />
         <ActionButton label="Cancel proposal" check={acts.cancel} busy={pendingAction === "cancelProposal"} onClick={() => onAction("cancelProposal", s.id)} />
+        {s.status === V3_STATUS.Completed && (
+          <button type="button" data-stream-again onClick={() => setV3Prefill({ chainId: d.chainId, agentId: s.agentId.toString(), amount: formatUnits(s.totalAmount, d.usdcDecimals), durationSecs: Number(s.durationSecs), mode: s.mode })}
+            className="min-h-[44px] rounded-xl px-3 text-xs font-semibold" style={{ color: T.accent, background: "rgba(14,165,233,0.08)", border: `1px solid ${T.border}` }}>Stream again</button>
+        )}
         <a href={buildAddressExplorerUrl(d.chainId, d.stream)} target="_blank" rel="noopener noreferrer" className="text-[11px] underline ml-auto" style={{ color: T.accent }}>Contract</a>
       </div>
       {s.status !== V3_STATUS.Completed && s.status !== V3_STATUS.Cancelled && s.status !== V3_STATUS.Reclaimed && (

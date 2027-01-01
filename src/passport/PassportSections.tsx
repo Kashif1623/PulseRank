@@ -16,9 +16,11 @@ import { ReceiptSlip } from "./ReceiptSlip";
 import { ScoreEvidenceStrip } from "./ScoreEvidenceStrip";
 import type { ScoreEvidence } from "./scoreEvidence";
 import type { SybilSignals } from "./sybilSignals";
+import type { FunderState } from "./useFunderSignals";
 
 export { T, box } from "./style";
 import { T, box } from "./style";
+import { MATCH_RULE, Valid8StreamLine, type StreamMatches } from "./Valid8Card";
 import { ScoreVersionTag } from "../ScoreVersionTag";
 import { StreamVersionTag } from "../StreamVersionTag";
 
@@ -94,7 +96,7 @@ function Metric({ label, value, proof }: { label: string; value: React.ReactNode
   );
 }
 
-export function VerifiedWorkCard({ chain, data, work, evidence, signals }: { chain: PassportChain; data: PassportData; work: VerifiedWork; evidence?: ScoreEvidence; signals?: SybilSignals }) {
+export function VerifiedWorkCard({ chain, data, work, evidence, signals, funders }: { chain: PassportChain; data: PassportData; work: VerifiedWork; evidence?: ScoreEvidence; signals?: SybilSignals; funders?: FunderState }) {
   const score = describeScore(data.snapshot);
   const coreProof = <Proof href={addressLink(chain.chainId, chain.core)}>stream contract</Proof>;
   return (
@@ -108,7 +110,7 @@ export function VerifiedWorkCard({ chain, data, work, evidence, signals }: { cha
               <p className="text-xs">This agent is registered but has no streams on {chain.name}.</p>
             </div>
           </div>
-          {evidence && <ScoreEvidenceStrip evidence={evidence} signals={signals} />}
+          {evidence && <ScoreEvidenceStrip evidence={evidence} signals={signals} funders={funders} />}
         </>
       ) : (
         <>
@@ -125,7 +127,7 @@ export function VerifiedWorkCard({ chain, data, work, evidence, signals }: { cha
           </div>
           {score.kind === "baseline" && <p className="text-[11px]" style={{ color: T.subtle }}>{explainBaseline(score.score, work)}</p>}
           {score.kind === "earned" && <p className="text-[11px]" style={{ color: T.subtle }}>Tier {score.tier}. The score module is governed by the protocol owner, so treat it as a protocol metric.</p>}
-          {evidence && <ScoreEvidenceStrip evidence={evidence} signals={signals} />}
+          {evidence && <ScoreEvidenceStrip evidence={evidence} signals={signals} funders={funders} />}
           {work.noVerifiedWork && (
             <p className="rounded-xl p-3 text-xs" style={{ background: "rgba(2,132,199,0.07)", color: T.muted }}>
               No verified work yet. Streams exist (see below) but none has finished its full duration with an independent funder.
@@ -213,7 +215,7 @@ function ProofLinks({ chain, row }: { chain: PassportChain; row: ClassifiedRow["
   return <div className="flex flex-wrap gap-3">{found.map(([l, h]) => <Proof key={l} href={txLink(chain.chainId, h as string)}>{l} tx</Proof>)}</div>;
 }
 
-function StreamRow({ chain, c, ctx, readAtBlock }: { chain: PassportChain; c: ClassifiedRow; ctx: ReceiptContext; readAtBlock: bigint }) {
+function StreamRow({ chain, c, ctx, readAtBlock, valid8 }: { chain: PassportChain; c: ClassifiedRow; ctx: ReceiptContext; readAtBlock: bigint; valid8?: StreamMatches }) {
   const [open, setOpen] = useState(false);
   const [slip, setSlip] = useState(false);
   const r = c.row;
@@ -234,6 +236,7 @@ function StreamRow({ chain, c, ctx, readAtBlock }: { chain: PassportChain; c: Cl
         {r.status === 3 && <> · {r.fullDuration ? "full duration" : `${r.activeElapsedAtSettle.toString()}s of ${r.durationSecs.toString()}s`}</>}
         {countedTag && <> · <span style={{ color: T.amber }}>{countedTag}</span></>}
       </p>
+      {valid8 && <Valid8StreamLine receipt={valid8.byStream.get(r.streamId.toString())} loading={valid8.loading} />}
       {c.milestonesOpen && <p className="text-[11px]" style={{ color: T.amber }}>Milestone money still undecided: {usdc(r.unresolvedNow)}</p>}
       <div className="mt-1 flex gap-3">
         <button onClick={() => setOpen((o) => !o)} className="text-[11px] underline" style={{ color: T.accent }}>{open ? "Hide proof" : "Show proof"}</button>
@@ -245,13 +248,14 @@ function StreamRow({ chain, c, ctx, readAtBlock }: { chain: PassportChain; c: Cl
   );
 }
 
-export function StreamsCard({ chain, work, complete, ctx, readAtBlock }: { chain: PassportChain; work: VerifiedWork; complete: boolean; ctx: ReceiptContext; readAtBlock: bigint }) {
+export function StreamsCard({ chain, work, complete, ctx, readAtBlock, valid8 }: { chain: PassportChain; work: VerifiedWork; complete: boolean; ctx: ReceiptContext; readAtBlock: bigint; valid8?: StreamMatches }) {
   const [limit, setLimit] = useState(10);
   if (work.rows.length === 0) return null;
   return (
     <Card title="Streams" hint="Every stream behind the numbers above, newest first.">
       {!complete && <p className="text-[11px]" style={{ color: T.amber }}>This agent has more streams than one page can read. The newest are shown and totals cover only these.</p>}
-      <ul className="space-y-2">{work.rows.slice(0, limit).map((c) => <StreamRow key={c.row.streamId.toString()} chain={chain} c={c} ctx={ctx} readAtBlock={readAtBlock} />)}</ul>
+      {valid8 && <p className="text-[11px]" style={{ color: T.subtle }} data-valid8-match-rule>{MATCH_RULE}</p>}
+      <ul className="space-y-2">{work.rows.slice(0, limit).map((c) => <StreamRow key={c.row.streamId.toString()} chain={chain} c={c} ctx={ctx} readAtBlock={readAtBlock} valid8={valid8} />)}</ul>
       {limit < work.rows.length && (
         <button onClick={() => setLimit((l) => l + 20)} className="text-xs underline" style={{ color: T.accent }}>Show more ({work.rows.length - limit} left)</button>
       )}
