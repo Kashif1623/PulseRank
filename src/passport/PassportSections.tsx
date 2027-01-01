@@ -20,6 +20,7 @@ import type { SybilSignals } from "./sybilSignals";
 export { T, box } from "./style";
 import { T, box } from "./style";
 import { ScoreVersionTag } from "../ScoreVersionTag";
+import { StreamVersionTag } from "../StreamVersionTag";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const day = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
@@ -220,7 +221,7 @@ function StreamRow({ chain, c, ctx, readAtBlock }: { chain: PassportChain; c: Cl
   return (
     <li className="rounded-xl p-2.5 text-xs" style={{ background: "rgba(255,255,255,0.7)", border: `1px solid ${T.border}`, color: T.muted }}>
       <div className="flex items-center justify-between gap-2">
-        <span className="font-medium" style={{ color: T.ink }}>Stream #{r.streamId.toString()}</span>
+        <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: T.ink }}>Stream #{r.streamId.toString()} <StreamVersionTag version="V3" network={chain.name} /></span>
         <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
           style={{ background: c.bucket === "verified" ? "rgba(22,163,74,0.12)" : "rgba(15,23,42,0.06)", color: c.bucket === "verified" ? T.green : T.subtle }}>
           {c.bucket === "verified" && <ShieldCheck size={10} />}{BUCKET_LABEL[c.bucket]}

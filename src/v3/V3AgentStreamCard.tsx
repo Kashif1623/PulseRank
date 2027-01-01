@@ -9,14 +9,15 @@ import { ActionButton, ReasonList } from "./ActionButton";
 import { agentActions, heartbeatWindow, statusHashFor, type WindowPhase } from "./agent";
 import type { AgentTx } from "./useV3AgentSide";
 import { activeElapsedSecs, v3StatusLabel, V3_STATUS, type V3Stream } from "./write";
+import { StreamVersionTag } from "../StreamVersionTag";
 
 const MODE_NAME: Record<number, string> = { 1: "Strict", 2: "Normal", 3: "Relaxed" };
 const PHASE_TONE: Record<WindowPhase, string> = { "not-started": T.amber, paused: T.amber, finished: T.subtle, closed: T.subtle, wait: T.green, due: T.amber, "timed-out": T.red };
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-interface Props { s: V3Stream; usdcDecimals: number; isAgentParty: boolean; nowSec: number; pending: AgentTx | null; onTx: (tx: AgentTx) => void }
+interface Props { s: V3Stream; /** The test network this stream is on (Arc Testnet, Base Sepolia). */ network: string; usdcDecimals: number; isAgentParty: boolean; nowSec: number; pending: AgentTx | null; onTx: (tx: AgentTx) => void }
 
-export function V3AgentStreamCard({ s, usdcDecimals, isAgentParty, nowSec, pending, onTx }: Props) {
+export function V3AgentStreamCard({ s, network, usdcDecimals, isAgentParty, nowSec, pending, onTx }: Props) {
   const { address } = useAccount();
   const [note, setNote] = useState("");
   const acts = agentActions(s, { account: address, isAgentParty, nowSec });
@@ -29,7 +30,7 @@ export function V3AgentStreamCard({ s, usdcDecimals, isAgentParty, nowSec, pendi
   return (
     <li className="rounded-xl p-3 space-y-2.5" style={{ background: "rgba(255,255,255,0.65)", border: `1px solid ${T.border}` }}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="text-sm font-bold tabular-nums" style={{ color: T.ink }}>V3 stream #{s.id.toString()} <span className="font-normal" style={{ color: T.subtle }}>· from {short(s.funder)}</span></div>
+        <div className="text-sm font-bold tabular-nums" style={{ color: T.ink }}>V3 stream #{s.id.toString()} <span className="font-normal" style={{ color: T.subtle }}>· from {short(s.funder)}</span> <StreamVersionTag version="V3" network={network} className="align-middle ml-1" /></div>
         <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ color: T.muted, background: "rgba(255,255,255,0.8)", border: `1px solid ${T.border}` }}>{v3StatusLabel(s.status)}</span>
       </div>
       <div className="text-xs tabular-nums" style={{ color: T.muted }}>

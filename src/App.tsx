@@ -36,7 +36,7 @@ import { PassportsList } from "./passport/PassportsList";
 import { TRANSLATED_UI_LANGUAGES, showLanguageSwitcher } from "./uiLanguages";
 import { useAgentLive, type AgentLive } from "./useAgentLive";
 import { DEFAULT_MODE_TIMING, formatSecs, modeWindowLabel, scoringHeartbeats } from "./core/heartbeat";
-import { tierLabel } from "./scoreDisplay";
+import { TIER_BG, TIER_COLOR, tierLabel } from "./scoreDisplay";
 import { ScoreVersionTag, ScoreScaleNote } from "./ScoreVersionTag";
 import { sharedWalletNote, walletCounts } from "./sharedWallet";
 
@@ -170,21 +170,6 @@ const T = {
   surface:      "rgba(255,255,255,0.70)",
   surfaceHover: "rgba(255,255,255,0.85)",
   headerBg:     "rgba(240,249,255,0.88)",
-};
-
-const TIER_COLOR: Record<string, string> = {
-  Elite:  "#b45309",
-  Gold:   "#d97706",
-  Silver: "#475569",
-  Bronze: "#c2410c",
-  Unrated: "#64748b",
-};
-const TIER_BG: Record<string, string> = {
-  Elite:  "rgba(251,191,36,0.15)",
-  Gold:   "rgba(251,191,36,0.10)",
-  Silver: "rgba(148,163,184,0.12)",
-  Bronze: "rgba(251,146,60,0.12)",
-  Unrated: "rgba(100,116,139,0.12)",
 };
 
 const TABS: { id: Tab; label: string; short: string; icon: React.ReactNode }[] = [
@@ -515,7 +500,7 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="v2-label">
         <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: "rgba(22,163,74,0.10)", color: "#15803d", border: "1px solid rgba(22,163,74,0.30)" }}>V2.3 on Arc Mainnet</span>
-        <span className="text-[11px]" style={{ color: T.subtle }}>Live protocol, real USDC. These stats, the activity chart and the feed below are V2.3 only.</span>
+        <span className="text-[11px]" style={{ color: T.subtle }}>Live protocol, real USDC. These stats and the activity chart are V2.3 only. The event feed has a version filter.</span>
       </div>
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {[
@@ -664,10 +649,10 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
       </div>
 
       {/* Live event feed */}
-      <div className="glass rounded-2xl p-4 sm:p-5">
+      <div className="glass rounded-2xl p-4 sm:p-5 min-w-0">
         <div className="flex items-center gap-2 mb-3">
           <Activity size={13} style={{ color: T.accentLight }} />
-          <span className="display text-sm font-bold" style={{ color: T.ink }}>Live Event Feed <span className="text-[11px] font-medium" style={{ color: T.subtle }}>· V2.3 on Arc Mainnet</span></span>
+          <span className="display text-sm font-bold" style={{ color: T.ink }}>Live Event Feed <span className="text-[11px] font-medium" style={{ color: T.subtle }}>· filter by version below</span></span>
           <span className="text-xs mono px-2 py-0.5 rounded-full"
                 style={{ background: "rgba(14,165,233,0.12)", color: T.accent }}>
             WATCHING
@@ -691,6 +676,19 @@ function LeaderboardPanel({ setTab }: { setTab: (t: Tab) => void }) {
 // ── Duration presets ───────────────────────────────────────────────────────────
 
 // Quick-fill shortcuts shown above the custom input
+/** The Live Event Feed on the V3 tab: V3 test-network events first (the filter follows the shared version choice). */
+function V3FeedCard() {
+  return (
+    <div className="glass rounded-2xl p-4 sm:p-5 min-w-0" data-v3-feed>
+      <div className="flex items-center gap-2 mb-3">
+        <Activity size={13} style={{ color: T.accentLight }} />
+        <span className="display text-sm font-bold" style={{ color: T.ink }}>Live Event Feed <span className="text-[11px] font-medium" style={{ color: T.subtle }}>· filter by version below</span></span>
+      </div>
+      <ActivityFeed />
+    </div>
+  );
+}
+
 /** Home: V2 Mainnet leaderboard, or the V3 test-network passports. */
 function LeaderboardHome({ setTab }: { setTab: (t: Tab) => void }) {
   // The version is one shared choice (v3/selection): leaving this tab and coming back keeps it.
@@ -713,7 +711,12 @@ function LeaderboardHome({ setTab }: { setTab: (t: Tab) => void }) {
         ))}
       </div>
       <ScoreScaleNote />
-      {net === "v2" ? <LeaderboardPanel setTab={setTab} /> : <PassportsList />}
+      {net === "v2" ? <LeaderboardPanel setTab={setTab} /> : (
+        <>
+          <PassportsList />
+          <V3FeedCard />
+        </>
+      )}
     </div>
   );
 }

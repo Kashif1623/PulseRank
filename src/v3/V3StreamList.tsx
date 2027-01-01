@@ -10,6 +10,7 @@ import type { V3Deployment } from "./deployments";
 import { useNowSec, useV3FunderStreams, useV3StreamAction, V3_SCAN_LIMIT, type StreamActionName } from "./useV3Funder";
 import { activeElapsedSecs, funderActions, v3StatusLabel, V3_STATUS, type V3Stream } from "./write";
 import { formatSecs } from "../core/heartbeat";
+import { StreamVersionTag } from "../StreamVersionTag";
 
 const MODE_NAME: Record<number, string> = { 1: "Strict", 2: "Normal", 3: "Relaxed" };
 const STATUS_TONE: Record<number, string> = { 0: T.amber, 1: T.green, 2: T.amber, 3: T.subtle, 4: T.red, 5: T.subtle };
@@ -22,7 +23,7 @@ function StreamRow({ d, s, nowSec, onAction, pendingAction }: { d: V3Deployment;
   return (
     <li className="rounded-xl p-3 space-y-2" style={{ background: "rgba(255,255,255,0.65)", border: `1px solid ${T.border}` }}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="text-sm font-bold tabular-nums" style={{ color: T.ink }}>V3 stream #{s.id.toString()} <span className="font-normal" style={{ color: T.subtle }}>· agent #{s.agentId.toString()}</span></div>
+        <div className="text-sm font-bold tabular-nums" style={{ color: T.ink }}>V3 stream #{s.id.toString()} <span className="font-normal" style={{ color: T.subtle }}>· agent #{s.agentId.toString()}</span> <StreamVersionTag version="V3" network={d.name} className="align-middle ml-1" /></div>
         <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ color: STATUS_TONE[s.status] ?? T.subtle, background: "rgba(255,255,255,0.8)", border: `1px solid ${T.border}` }}>{v3StatusLabel(s.status)}</span>
       </div>
       <div className="text-xs tabular-nums" style={{ color: T.muted }}>

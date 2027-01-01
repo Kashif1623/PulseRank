@@ -101,7 +101,7 @@ export function AgentSideView(p: AgentSideViewProps) {
               <p className="text-xs" style={{ color: T.subtle }}>No open streams for this agent. {p.rows ? `${p.rows.total.toString()} stream${p.rows.total === 1n ? "" : "s"} in total.` : ""}</p>
             ) : (
               <ul className="space-y-2">
-                {p.streams.map((s) => <V3AgentStreamCard key={s.id.toString()} s={s} usdcDecimals={d.usdcDecimals} isAgentParty={auth.isParty} nowSec={p.nowSec} pending={p.pending} onTx={p.onTx} />)}
+                {p.streams.map((s) => <V3AgentStreamCard key={s.id.toString()} s={s} network={d.name} usdcDecimals={d.usdcDecimals} isAgentParty={auth.isParty} nowSec={p.nowSec} pending={p.pending} onTx={p.onTx} />)}
               </ul>
             )}
             {p.rows && !p.rows.complete && <p className="text-[11px]" style={{ color: T.amber }}>Only the newest {p.rows.rows.length} of {p.rows.total.toString()} streams were read, so an older open stream may not show.</p>}

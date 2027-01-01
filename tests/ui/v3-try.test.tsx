@@ -88,7 +88,7 @@ describe("the landing page (App.tsx)", () => {
     expect(home).toContain('"V2.3 · Arc Mainnet"');
     expect(app).toContain('data-testid="v2-label"');
     expect(app).toContain("V2.3 on Arc Mainnet</span>");
-    expect(app.match(/· V2\.3 on Arc Mainnet/g)?.length).toBeGreaterThanOrEqual(3);   // chart, feed and "Your Streams"
+    expect(app.match(/· V2\.3 on Arc Mainnet/g)?.length).toBeGreaterThanOrEqual(2);   // chart and "Your Streams"; the feed tags every row instead
   });
   test("V3 is never described as being on mainnet anywhere in the landing code", () => {
     const banner = readFileSync("src/V3TryBanner.tsx", "utf8");

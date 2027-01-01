@@ -7,6 +7,7 @@ import contractsJson from "./contracts.json";
 import { useStreamAgain } from "./StreamAgainContext";
 import { useAgentBusyWith } from "./singleStream";
 import { UptimeBadge, StreamTelemetry } from "./UptimeBadge";
+import { StreamVersionTag } from "./StreamVersionTag";
 
 const ARC_MAINNET_ID = 5042;
 const STREAM_CONTRACT = contractsJson.contracts.PulseStreamV2.address as `0x${string}`;
@@ -721,6 +722,7 @@ export function StreamCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="mono text-xs font-bold" style={{ color: T.accent }}>#{stream.streamId}</span>
+          <StreamVersionTag version="V2.3" />
           <span className="text-xs font-medium truncate mono" style={{ color: T.muted }}>
             {isSelfStream
               ? "Self-stream"

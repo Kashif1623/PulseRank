@@ -28,7 +28,8 @@ describe("an agent with no scored work is Unrated, not Bronze", () => {
     expect(app).not.toContain('tier = "Bronze"');
     expect(app).toContain("tierLabel(score, sr[1] as string)");
     expect(app).toContain("tier: tierLabel(Number(sr[0]), sr[1] as string)");
-    expect(app).toContain('Unrated: "#64748b"');            // its own muted colour, not Bronze's orange
+    expect(await read("scoreDisplay.ts")).toContain('Unrated: "#64748b"');   // its own muted colour, not Bronze's orange (shared with the V3 ranking)
+    expect(app).toContain("TIER_COLOR");
   });
 });
 
